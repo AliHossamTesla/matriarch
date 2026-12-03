@@ -5,3 +5,4 @@ __pycache__/
 tests/forbidden-terms.local.txt
 matriarch.egg-info/
 *.egg-info/
+.idea/
