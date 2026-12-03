@@ -20,6 +20,8 @@
           "test-evidence",
           "correctness",
           "security",
+          "parity",
+          "db-change",
           "premortem"
         ]
       },
@@ -569,6 +571,12 @@
                 "sensitive": {
                   "$ref": "#/$defs/lenses"
                 },
+                "migration": {
+                  "$ref": "#/$defs/lenses"
+                },
+                "database": {
+                  "$ref": "#/$defs/lenses"
+                },
                 "task": {
                   "$ref": "#/$defs/lenses"
                 },
@@ -647,6 +655,12 @@
                         "sensitive": {
                           "$ref": "#/$defs/lenses"
                         },
+                        "migration": {
+                          "$ref": "#/$defs/lenses"
+                        },
+                        "database": {
+                          "$ref": "#/$defs/lenses"
+                        },
                         "task": {
                           "$ref": "#/$defs/lenses"
                         },
@@ -714,6 +728,12 @@
                           "$ref": "#/$defs/lenses"
                         },
                         "sensitive": {
+                          "$ref": "#/$defs/lenses"
+                        },
+                        "migration": {
+                          "$ref": "#/$defs/lenses"
+                        },
+                        "database": {
                           "$ref": "#/$defs/lenses"
                         },
                         "task": {

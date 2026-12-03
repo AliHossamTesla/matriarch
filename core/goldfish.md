@@ -26,6 +26,8 @@ relies on) are part of the target and are fine.
 | test-evidence | none | the spec's Done when, the test files |
 | correctness | none | `AGENTS.md`, the changed files, the repository |
 | security | none | `AGENTS.md`, the changed files, the repository |
+| parity | none | the spec (or prompt), `diff.patch`, the changed files in full, `AGENTS.md`, the repository |
+| db-change | none | the spec (or prompt), the database scripts and their rollback scripts in full, `AGENTS.md`, the repository |
 | premortem | none | the decision brief and its stance |
 
 `decisions.md` holds the relevant Decisions rows copied as text (Decision,

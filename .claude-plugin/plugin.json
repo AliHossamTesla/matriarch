@@ -1,7 +1,7 @@
 {
   "name": "matriarch",
   "displayName": "Matriarch",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Elephant-Goldfish workflow with a persistent Notion memory that every session and tool shares.",
   "author": {
     "name": "Ali Hossam"
@@ -21,9 +21,11 @@
     "./.claude-plugin/agents/codebase-fit.md",
     "./.claude-plugin/agents/comprehension.md",
     "./.claude-plugin/agents/correctness.md",
+    "./.claude-plugin/agents/db-change.md",
     "./.claude-plugin/agents/decision-fit.md",
     "./.claude-plugin/agents/design-critic.md",
     "./.claude-plugin/agents/implementation-readiness.md",
+    "./.claude-plugin/agents/parity.md",
     "./.claude-plugin/agents/premortem.md",
     "./.claude-plugin/agents/security.md",
     "./.claude-plugin/agents/spec-compliance.md",

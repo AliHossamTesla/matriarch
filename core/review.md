@@ -26,9 +26,17 @@ runs on its model tier (`models.md` §2).
    Withdrawn) and copy the relevant rows as text into `decisions.md`.
 4. **Inputs per lens:** exactly the table in `goldfish.md` §1. Links in the
    target that point outside the repository: ask before including them.
-5. **Sensitive?** For `subtask` and `task`, add the `sensitive` panel when the
-   diff touches auth, user or tenant data, money, migrations, concurrency or
-   external calls, and always when the task's mode sets `always_sensitive`.
+5. **Added panels.** For `subtask`, `task` and `pr`, add:
+   - `sensitive` when the diff touches auth, user or tenant data, money,
+     migrations, concurrency or external calls, and always when the task's
+     mode sets `always_sensitive`;
+   - `migration` when the task moves existing code to another framework,
+     library, runtime, platform or language version and its behavior must
+     stay the same;
+   - `database` when the diff adds or changes database scripts (schema, data,
+     reference data, grants, stored code).
+
+   Write each as `true` or `false` in the round record.
 
 ## 2. Run one round
 
@@ -51,8 +59,8 @@ runs on its model tier (`models.md` §2).
 ## 3. Gate and when to stop
 
 Compute the round's result with the gate ([`gate.md`](gate.md)): write the round
-record (point, mode, sensitive, lens statuses, findings with resolutions, the
-target's SHA-256) and, where code runs, `python3 ROOT/core/tools/matriarch.py
+record (point, mode, sensitive, migration, database, lens statuses, findings
+with resolutions, the target's SHA-256) and, where code runs, `python3 ROOT/core/tools/matriarch.py
 gate <round.json> --previous <earlier rounds>` with the settings files. Use its
 result, including `move_on`. Clean rounds, waivers, `max_rounds` and what may happen next are all
 defined there, not here. Kinds for `clean_rounds_needed`: `spec` for spec and doc

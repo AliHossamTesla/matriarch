@@ -54,7 +54,7 @@ models:
   # Tier for each goldfish lens. Lenses that can stop work run on strong.
   lenses:
     default: standard
-    strong: [implementation-readiness, business, security, decision-fit, spec-compliance]
+    strong: [implementation-readiness, business, security, decision-fit, spec-compliance, parity, db-change]
     fast: [comprehension]
   # No lens that can stop work runs below this tier (small models approve flawed
   # plans).
@@ -227,9 +227,16 @@ project:
       prompt:      [implementation-readiness, codebase-fit]
       tests:       [test-evidence, business, spec-compliance]
       subtask:     [spec-compliance, code-quality, business, test-evidence]
-      # Added to `subtask` and `task` when the diff touches auth, user or tenant
-      # data, money, migrations, concurrency or external calls.
+      # Added to `subtask`, `task` and `pr` when the diff touches auth, user or
+      # tenant data, money, migrations, concurrency or external calls.
       sensitive:   [correctness, security]
+      # Added to `subtask`, `task` and `pr` when the task moves existing code to
+      # another framework, library, runtime, platform or language version and
+      # its behavior must stay the same.
+      migration:   [parity]
+      # Added to `subtask`, `task` and `pr` when the diff adds or changes
+      # database scripts: schema, data, reference data, grants or stored code.
+      database:    [db-change]
       task:        [zoom-out, business, spec-compliance, decision-fit, security, test-evidence]
       pr:          [spec-compliance, code-quality, correctness, security, test-evidence]
       doc:         [comprehension, zoom-out, business, decision-fit, design-critic]

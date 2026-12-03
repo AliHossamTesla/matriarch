@@ -67,7 +67,8 @@ SHA256 = re.compile(r"^[0-9a-f]{64}$")
 DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 KIND = {"spec": "spec", "doc": "spec", "prompt": "prompt", "tests": "tests",
         "subtask": "code", "task": "code", "pr": "code"}
-SENSITIVE_POINTS = {"subtask", "task", "pr"}
+# Review points that get the sensitive, migration and database panels when they apply.
+ADDED_PANEL_POINTS = {"subtask", "task", "pr"}
 
 
 def check_record(record) -> None:
@@ -112,8 +113,11 @@ def expected_lenses(settings: dict, record: dict) -> list[str]:
     view = mode_views(settings)[mode]
     panel = list(view["panels"].get(point, []))
     overlay = settings["project"]["review"].get("modes", {}).get(mode, {})
-    if point in SENSITIVE_POINTS and (record.get("sensitive") or overlay.get("always_sensitive")):
-        panel += [l for l in view["panels"]["sensitive"] if l not in panel]
+    if point in ADDED_PANEL_POINTS:
+        applies = {"sensitive": record.get("sensitive") or overlay.get("always_sensitive"),
+                   "migration": record.get("migration"), "database": record.get("database")}
+        for extra in (name for name, on in applies.items() if on):
+            panel += [l for l in view["panels"].get(extra, []) if l not in panel]
     return panel
 
 

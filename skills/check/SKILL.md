@@ -36,8 +36,9 @@ Work log page before anything else. Record on your own row, never on plan's.
      Elephant folder, then `sha256sum -c` it);
    - a report that says DONE but fails any of these is not done; say so plainly.
 3. **Review:** Part A → review point `tests`; Part B → review point `subtask`
-   (plus `sensitive` when it applies). Give lenses the prompt, the spec section,
-   the diff and the changed files in full. Run `review.md` §2 for one round.
+   (plus the `sensitive`, `migration` and `database` panels when they apply,
+   `review.md` §1). Give lenses the prompt, the spec section, the diff and the
+   changed files in full. Run `review.md` §2 for one round.
 4. **Resolve** with the owner (`resolve.md`). Code fixes are never made here;
    they go into the reply.
 5. **Reply for the exec chat**, in a code block, in English:
@@ -59,8 +60,9 @@ Work log page before anything else. Record on your own row, never on plan's.
    final report and the full diff from the task's base to the branch head.
 2. Verify: full build and test command; locked tests unchanged; no file outside
    the union of the prompts' file lists.
-3. Review point `task` (plus `sensitive` when it applies), with the spec,
-   `decisions.md` and the whole diff. The lenses look at how the parts fit
+3. Review point `task` (plus the `sensitive`, `migration` and `database`
+   panels when they apply, `review.md` §1), with the spec, `decisions.md` and
+   the whole diff. The lenses look at how the parts fit
    together and at the end-to-end business flow, not at each sub-task again.
 4. Resolve. Fixes become a new sub-task (`<task ID>.<step>-<slug>`), planned and executed
    like the others; documentation-only differences go into As built with the

@@ -4,6 +4,24 @@ Every change to `main` adds an entry here and raises the version in
 `plugin.json` and `pyproject.toml` (see `CONTRIBUTING.md`). Installed copies
 update when the version changes.
 
+## 0.4.0 (2026-12-03)
+
+- New lens `parity`: for migrations to another framework, library, runtime,
+  platform or language version, it finds where the new code can behave
+  differently from the old one (changed defaults, implicit behavior, wiring,
+  moved configuration, outside contracts) and asks for proof of each.
+- New lens `db-change`: for database scripts, it checks the target, a safe
+  second run, failure halfway, the rollback, dependencies, run order, locks and
+  proof of a trial run.
+- Two new panels next to `sensitive`, added to `subtask`, `task` and `pr`
+  reviews when they apply: `migration` (`parity`) and `database`
+  (`db-change`). The round record has `migration` and `database` flags, and
+  `matriarch.py gate` requires their lenses when a flag is true.
+- Both lenses run on the strong tier (`models.lenses.strong`).
+- The settings page previews and counts the new panels.
+- `review.md`, `defaults.yaml`: the `sensitive` panel is documented for `pr`
+  reviews too, as the gate already applied it.
+
 ## 0.3.0 (2026-11-21)
 
 - `setup`: new §2e, a settings review on first use. It detects what it can

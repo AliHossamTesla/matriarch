@@ -49,7 +49,7 @@ def test_persona_frontmatter(persona):
 
 
 ROOT_REF = re.compile(r"ROOT/((?:core|personas|standards|settings)/[\w.-]+\.(?:md|yaml|json))")
-LENS_REF = re.compile(r"`(business|code-quality|zoom-out|comprehension|design-critic|implementation-readiness|codebase-fit|decision-fit|correctness|security|test-evidence|spec-compliance|premortem|synthesizer)`")
+LENS_REF = re.compile(r"`(business|code-quality|zoom-out|comprehension|design-critic|implementation-readiness|codebase-fit|decision-fit|correctness|security|test-evidence|spec-compliance|premortem|parity|db-change|synthesizer)`")
 
 
 @pytest.mark.parametrize("path", METHOD_FILES, ids=lambda p: str(p.relative_to(ROOT)))
@@ -213,6 +213,16 @@ def test_gate_adds_sensitive_panel(tmp_path):
     code, out = _gate(tmp_path, _record([{"name": "correctness", "status": "completed"},
                                          {"name": "security", "status": "completed"}], sensitive=True))
     assert out["gate"] == "PASS" and code == 0
+
+
+@pytest.mark.parametrize("flag,lens", [("migration", "parity"), ("database", "db-change")])
+def test_gate_adds_migration_and_database_panels(tmp_path, flag, lens):
+    code, out = _gate(tmp_path, _record(**{flag: True}))
+    assert out["gate"] == "INCOMPLETE" and lens in out["expected_lenses"]
+    code, out = _gate(tmp_path, _record([{"name": lens, "status": "completed"}], **{flag: True}))
+    assert out["gate"] == "PASS" and code == 0
+    code, out = _gate(tmp_path, _record())
+    assert lens not in out["expected_lenses"]
 
 
 def test_gate_uses_mode_panels(tmp_path):
