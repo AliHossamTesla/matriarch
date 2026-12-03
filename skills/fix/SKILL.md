@@ -26,7 +26,8 @@ check sees it). Find or create the Tasks row
 given). Search
 Work log and Tasks for the same symptom: it may be known. Propose the review mode
 (`ROOT/core/models.md` §3; most bugs are `quick` or `standard`, security and data
-bugs `critical`).
+bugs `critical`), and set `Port` as `plan` §1b does (yes for a regression that a
+port caused).
 
 ## 2. Understand (read-only)
 

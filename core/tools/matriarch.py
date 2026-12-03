@@ -67,7 +67,10 @@ SHA256 = re.compile(r"^[0-9a-f]{64}$")
 DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 KIND = {"spec": "spec", "doc": "spec", "prompt": "prompt", "tests": "tests",
         "subtask": "code", "task": "code", "pr": "code"}
-SENSITIVE_POINTS = {"subtask", "task", "pr"}
+# Panels added to a review point when they apply (core/review.md §1), and the points they go to.
+ADDED_PANELS = {"sensitive": {"subtask", "task", "pr"},
+                "port": {"spec", "subtask", "task", "pr"},
+                "database": {"subtask", "task", "pr"}}
 
 
 def check_record(record) -> None:
@@ -79,6 +82,9 @@ def check_record(record) -> None:
         raise InputError("round record needs 'point' (a review point such as spec, subtask, pr)")
     if record.get("mode", "standard") not in ("quick", "standard", "critical"):
         raise InputError("'mode' must be quick, standard or critical")
+    for flag in ADDED_PANELS:
+        if flag in record and not isinstance(record[flag], bool):
+            raise InputError(f"'{flag}' must be true or false")
     if not SHA256.match(str(record.get("target_sha256", ""))):
         raise InputError("'target_sha256' must be a 64-character lowercase hex SHA-256 (matriarch.py sha256 <file>)")
     if not isinstance(lenses, list) or not lenses or not all(isinstance(l, dict) and l.get("name") for l in lenses):
@@ -112,8 +118,11 @@ def expected_lenses(settings: dict, record: dict) -> list[str]:
     view = mode_views(settings)[mode]
     panel = list(view["panels"].get(point, []))
     overlay = settings["project"]["review"].get("modes", {}).get(mode, {})
-    if point in SENSITIVE_POINTS and (record.get("sensitive") or overlay.get("always_sensitive")):
-        panel += [l for l in view["panels"]["sensitive"] if l not in panel]
+    applies = {"sensitive": record.get("sensitive") or overlay.get("always_sensitive"),
+               "port": record.get("port"), "database": record.get("database")}
+    for extra, points in ADDED_PANELS.items():
+        if applies[extra] and point in points:
+            panel += [l for l in view["panels"].get(extra, []) if l not in panel]
     return panel
 
 
@@ -713,6 +722,9 @@ def main(argv: list[str]) -> int:
             previous = [read_json(f) for f in opts.get("--previous", [])]
             for rec in previous:
                 check_record(rec)
+                if rec.get("port", False) != current.get("port", False):
+                    raise InputError("'port' differs from an earlier round: it is set once per task "
+                                     "(the Tasks row's Port) and every round of the task uses it")
             result = gate(current, settings)
             result.update(move_on(current, previous, settings))
             ok = result["move_on"]

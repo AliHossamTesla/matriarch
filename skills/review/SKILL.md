@@ -38,10 +38,13 @@ touched and the task's Tasks row (spec, locked tests line).
 3. **Your own pass** with file:line: does it do the task (issue, spec), nothing
    missing or extra; repo rules; Decided rows (quote them); locked tests
    unchanged; tests prove the behavior; PR hygiene per the hub's rules.
-4. **Goldfish:** review point `pr` (plus `sensitive` when it applies), each lens
-   with the diff, the changed files in full, `AGENTS.md`, the spec and the locked
-   tests list. Rounds until `ROOT/core/gate.md` §4 allows moving on (kind
-   `code`), each on the current head.
+4. **Goldfish:** review point `pr` (plus the `sensitive`, `port` and
+   `database` panels when they apply, `review.md` §1; `port` comes from the
+   task's Tasks row, or for a PR with no task is decided once and kept for
+   every round), each lens with the diff, the changed files in full,
+   `AGENTS.md`, the spec and the locked tests list. Rounds until
+   `ROOT/core/gate.md` §4 allows moving on (kind `code`), each on the current
+   head.
 5. **Filter what you show**, not what you record. Every finding still gets a
    resolution in the round record (`ROOT/core/resolve.md`): one you can disprove
    (unchanged line, caught by the build, explained in the spec) is `contested`

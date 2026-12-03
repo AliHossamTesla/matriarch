@@ -49,7 +49,7 @@ def test_persona_frontmatter(persona):
 
 
 ROOT_REF = re.compile(r"ROOT/((?:core|personas|standards|settings)/[\w.-]+\.(?:md|yaml|json))")
-LENS_REF = re.compile(r"`(business|code-quality|zoom-out|comprehension|design-critic|implementation-readiness|codebase-fit|decision-fit|correctness|security|test-evidence|spec-compliance|premortem|synthesizer)`")
+LENS_REF = re.compile(r"`(business|code-quality|zoom-out|comprehension|design-critic|implementation-readiness|codebase-fit|decision-fit|correctness|security|test-evidence|spec-compliance|premortem|parity|db-change|synthesizer)`")
 
 
 @pytest.mark.parametrize("path", METHOD_FILES, ids=lambda p: str(p.relative_to(ROOT)))
@@ -215,6 +215,33 @@ def test_gate_adds_sensitive_panel(tmp_path):
     assert out["gate"] == "PASS" and code == 0
 
 
+@pytest.mark.parametrize("flag,lens", [("port", "parity"), ("database", "db-change")])
+def test_gate_adds_port_and_database_panels(tmp_path, flag, lens):
+    code, out = _gate(tmp_path, _record(**{flag: True}))
+    assert out["gate"] == "INCOMPLETE" and lens in out["expected_lenses"]
+    code, out = _gate(tmp_path, _record([{"name": lens, "status": "completed"}], **{flag: True}))
+    assert out["gate"] == "PASS" and code == 0
+    code, out = _gate(tmp_path, _record())
+    assert lens not in out["expected_lenses"]
+
+
+def test_port_panel_reaches_the_spec_and_database_does_not(tmp_path):
+    spec = lambda **flags: {"point": "spec", "target_sha256": SHA_A, "findings": [],
+                            "lenses": [{"name": "x", "status": "completed"}], **flags}
+    code, out = _gate(tmp_path, spec(port=True))
+    assert "parity" in out["expected_lenses"]
+    code, out = _gate(tmp_path, spec(database=True))
+    assert "db-change" not in out["expected_lenses"]
+
+
+def test_port_is_set_once_per_task(tmp_path):
+    parity = [{"name": "parity", "status": "completed"}]
+    code, out = _gate(tmp_path, _record(parity, port=True), _record(port=False))
+    assert code == 2 and "once per task" in out["error"]
+    code, out = _gate(tmp_path, _record(parity, port=True), _record(parity, port=True))
+    assert code == 0 and out["gate"] == "PASS"
+
+
 def test_gate_uses_mode_panels(tmp_path):
     rec = {"point": "subtask", "mode": "quick", "target_sha256": SHA_A, "findings": [],
            "lenses": [{"name": "spec-compliance", "status": "completed"}, {"name": "test-evidence", "status": "completed"}]}
@@ -251,6 +278,8 @@ def test_fixed_round_is_not_clean(tmp_path):
      "findings": [{"id": "F1", "severity": "Major", "resolution": "waived", "owner": "o", "reason": "r"}]},
     {"point": "subtask", "target_sha256": SHA_A, "lenses": [{"name": "x", "status": "completed"}],
      "findings": [{"id": "F1", "severity": "Blocker", "resolution": "action", "owner": "o", "where": "x"}]},
+    {"point": "subtask", "target_sha256": SHA_A, "lenses": [{"name": "x", "status": "completed"}], "findings": [],
+     "port": "false"},
 ])
 def test_gate_bad_input_is_an_error(tmp_path, record):
     code, out = _gate(tmp_path, record)

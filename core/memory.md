@@ -115,6 +115,7 @@ are often not in the workspace.
 | Notes | text | |
 | Progress | text | one line per sub-task, see below |
 | Mode | select | quick, standard, critical (`models.md` §3) |
+| Port | checkbox | the task ports existing code to another framework, library, runtime, platform or language version (`review.md` §1) |
 
 `Progress` is the structured state of the task's sub-tasks, so any session can
 resume. One line per sub-task, rewritten in place as it moves:

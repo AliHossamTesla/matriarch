@@ -48,7 +48,8 @@ apply afterwards belong to the next round.
   resolved `fixed`**. A round that needed fixes is not clean.
 - **The panel is not the agent's choice.** A round must contain every lens of the
   panel for its review point, from the effective settings and the task's mode,
-  plus the sensitive panel when it applies. A lens left out is `INCOMPLETE`.
+  plus the sensitive, port and database panels when they apply
+  ([`review.md`](review.md) §1). A lens left out is `INCOMPLETE`.
 - Work moves on when the clean rounds **in a row on the same target version**
   (same SHA-256) reach `project.review.clean_rounds_needed` for its kind (or the
   mode's value). Each round uses fresh goldfish, so two clean rounds on the same
@@ -80,6 +81,8 @@ python3 ROOT/core/tools/matriarch.py gate <round.json> \
   "point": "subtask",
   "mode": "standard",
   "sensitive": false,
+  "port": false,
+  "database": false,
   "target_sha256": "<matriarch.py sha256 of the target or diff.patch>",
   "lenses": [{"name": "spec-compliance", "status": "completed", "model": "…"},
              {"name": "business", "status": "not_run", "reason": "timeout"}],
@@ -92,7 +95,8 @@ python3 ROOT/core/tools/matriarch.py gate <round.json> \
 ```
 
 It returns the panel the round needed, the gate result, the clean streak and
-`move_on`; it exits 0 only when work may move on.
+`move_on`; it exits 0 only when work may move on. A round whose `port` differs
+from the earlier rounds is refused: `port` is set once per task.
 
 In a chat app without code execution, apply §3 and §4 by hand and keep the
 records the same way, so the next session with code can check them.
