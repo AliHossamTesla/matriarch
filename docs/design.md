@@ -187,8 +187,8 @@ Goldfish panels are settings (`project.review.panels`). Defaults:
 | `tests` | check, after Part A | test-evidence, business, spec-compliance |
 | `subtask` | check, after Part B | spec-compliance, code-quality, business, test-evidence |
 | `sensitive` | added to subtask, task and pr when the diff is risky | correctness, security |
-| `migration` | added to subtask, task and pr when the task moves code to another framework, library, runtime or platform | parity |
-| `database` | added to subtask, task and pr when the diff changes database scripts | db-change |
+| `port` | added to spec, subtask, task and pr when the task ports code to another framework, library, runtime or platform (set once per task) | parity |
+| `database` | added to subtask, task and pr when the diff changes database scripts or migrations | db-change |
 | `task` | check, whole task | zoom-out, business, spec-compliance, decision-fit, security, test-evidence |
 | `pr` | review | spec-compliance, code-quality, correctness, security, test-evidence |
 | `doc` | review | comprehension, zoom-out, business, decision-fit, design-critic |

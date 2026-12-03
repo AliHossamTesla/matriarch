@@ -6,21 +6,29 @@ update when the version changes.
 
 ## 0.4.0 (2026-12-03)
 
-- New lens `parity`: for migrations to another framework, library, runtime,
-  platform or language version, it finds where the new code can behave
-  differently from the old one (changed defaults, implicit behavior, wiring,
-  moved configuration, outside contracts) and asks for proof of each.
-- New lens `db-change`: for database scripts, it checks the target, a safe
-  second run, failure halfway, the rollback, dependencies, run order, locks and
-  proof of a trial run.
-- Two new panels next to `sensitive`, added to `subtask`, `task` and `pr`
-  reviews when they apply: `migration` (`parity`) and `database`
-  (`db-change`). The round record has `migration` and `database` flags, and
+- New lens `parity`: for a port of existing code to another framework,
+  library, runtime, platform or language version, it finds where the new code
+  can behave differently from the old one (changed defaults, implicit
+  behavior, wiring, moved configuration, outside contracts) and asks for proof
+  of each.
+- New lens `db-change`: for database scripts and migrations, it checks the
+  target, a safe second run, failure halfway, the rollback, dependencies, run
+  order, locks and proof of a trial run. It runs on the strong tier.
+- Two new panels next to `sensitive`: `port` (`parity`), added to `spec`,
+  `subtask`, `task` and `pr` reviews of a port task, and `database`
+  (`db-change`), added to `subtask`, `task` and `pr` when the diff changes
+  database scripts. The round record has `port` and `database` flags, and
   `matriarch.py gate` requires their lenses when a flag is true.
-- Both lenses run on the strong tier (`models.lenses.strong`).
+- `port` is set once per task: `plan` (and `fix`) record it on the Tasks row
+  next to `Mode` (new Tasks property `Port`), `check` and `review` read it from
+  there, and the gate refuses a round whose `port` differs from the earlier
+  rounds. `doctor` reports a missing `Port` property as `warn`.
+- The gate refuses `sensitive`, `port` and `database` values that are not
+  `true` or `false`.
+- `sensitive` now says "database migrations", and its docs (and the
+  `always_sensitive` comment) cover `pr` reviews too, as the gate already
+  applied it.
 - The settings page previews and counts the new panels.
-- `review.md`, `defaults.yaml`: the `sensitive` panel is documented for `pr`
-  reviews too, as the gate already applied it.
 
 ## 0.3.0 (2026-11-21)
 

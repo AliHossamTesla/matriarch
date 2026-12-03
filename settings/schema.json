@@ -571,7 +571,7 @@
                 "sensitive": {
                   "$ref": "#/$defs/lenses"
                 },
-                "migration": {
+                "port": {
                   "$ref": "#/$defs/lenses"
                 },
                 "database": {
@@ -655,7 +655,7 @@
                         "sensitive": {
                           "$ref": "#/$defs/lenses"
                         },
-                        "migration": {
+                        "port": {
                           "$ref": "#/$defs/lenses"
                         },
                         "database": {
@@ -730,7 +730,7 @@
                         "sensitive": {
                           "$ref": "#/$defs/lenses"
                         },
-                        "migration": {
+                        "port": {
                           "$ref": "#/$defs/lenses"
                         },
                         "database": {

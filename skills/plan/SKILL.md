@@ -45,10 +45,16 @@ Then a fast goldfish challenge: review point `idea` (`review.md`) on a short
 brief. Bring back only points that change scope, risk or order. Create the Tasks
 row with its ID (`ROOT/core/ids.md`) and continue.
 
-## 1b. Mode
+## 1b. Mode and port
 
 Propose the task's review mode from its risk (`ROOT/core/models.md` §3): one line
-with the reason. The owner confirms; write it on the Tasks row (`Mode`).
+with the reason. Say whether the task is a port: it moves existing code to
+another framework, library, runtime, platform or language version, and its
+behavior must stay the same (a database migration alone is not a port). The
+owner confirms both; write them on the Tasks row (`Mode`, `Port`). Every review
+of the task reads `Port` from there (`ROOT/core/review.md` §1). If the Tasks
+database has no `Port` property yet, ask the owner to add it as a checkbox, and
+write `Port: yes` in Notes until then.
 
 ## 2. Investigate (read-only)
 

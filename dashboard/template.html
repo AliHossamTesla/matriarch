@@ -569,24 +569,24 @@ function lensTier(e, lens) {
   if (e.models.lenses.fast.includes(lens)) return "fast";
   return e.models.lenses.default;
 }
-const ADDED_PANELS = ["sensitive", "migration", "database"];
+const ADDED_PANELS = { sensitive: ["subtask", "task", "pr"], port: ["spec", "subtask", "task", "pr"], database: ["subtask", "task", "pr"] };
 function panelFor(e, point, mode, added) {
   const view = modeViews(e)[mode]; let panel = (view.panels[point] || []).slice();
   const ov = (e.project.review.modes || {})[mode] || {};
   const on = { ...added, sensitive: added.sensitive || ov.always_sensitive };
-  if (["subtask", "task", "pr"].includes(point)) for (const k of ADDED_PANELS) if (on[k]) for (const l of view.panels[k] || []) if (!panel.includes(l)) panel.push(l);
+  for (const [k, points] of Object.entries(ADDED_PANELS)) if (on[k] && points.includes(point)) for (const l of view.panels[k] || []) if (!panel.includes(l)) panel.push(l);
   return panel;
 }
-const addedFrom = (root, prefix) => Object.fromEntries(ADDED_PANELS.map((k) => [k, root.querySelector(`#${prefix}-${k}`).checked]));
+const addedFrom = (root, prefix) => Object.fromEntries(Object.keys(ADDED_PANELS).map((k) => [k, root.querySelector(`#${prefix}-${k}`).checked]));
 function renderPreview(main) {
   const names = Object.keys(state.projects);
-  const points = Object.keys(DATA.defaults.project.review.panels).filter((p) => !ADDED_PANELS.includes(p));
+  const points = Object.keys(DATA.defaults.project.review.panels).filter((p) => !(p in ADDED_PANELS));
   const ui = document.createElement("fieldset"); ui.innerHTML = `<legend>Panel</legend>
     <div class="row">Project <select id="pv-proj"><option value="">(personal settings)</option>${names.map((n) => `<option value="${esc(n)}">${esc(n)}</option>`).join("")}</select>
     Review point <select id="pv-point">${points.map((p) => `<option${p === "subtask" ? " selected" : ""}>${p}</option>`).join("")}</select>
     Mode <select id="pv-mode"><option>quick</option><option selected>standard</option><option>critical</option></select>
     <label><input type="checkbox" id="pv-sensitive"> sensitive change</label>
-    <label><input type="checkbox" id="pv-migration"> migration</label>
+    <label><input type="checkbox" id="pv-port"> port</label>
     <label><input type="checkbox" id="pv-database"> database scripts</label></div><div id="pv-out"></div>`;
   main.appendChild(ui);
   const est = document.createElement("fieldset"); est.innerHTML = `<legend>Goldfish runs for one task</legend>
@@ -594,7 +594,7 @@ function renderPreview(main) {
     Extra rounds per review point <input type="number" id="es-x" value="0" min="0" max="3" style="max-width:80px">
     <label><input type="checkbox" id="es-pr" checked> include the PR review</label>
     <label><input type="checkbox" id="es-sensitive"> sensitive</label>
-    <label><input type="checkbox" id="es-migration"> migration</label>
+    <label><input type="checkbox" id="es-port"> port</label>
     <label><input type="checkbox" id="es-database"> database scripts</label></div><div id="es-out"></div>
     <div class="doc">Best case: every review point needs only its clean rounds. Each extra round adds one more full panel. Packets and retries are not counted.</div>`;
   main.appendChild(est);

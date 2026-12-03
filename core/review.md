@@ -26,17 +26,20 @@ runs on its model tier (`models.md` §2).
    Withdrawn) and copy the relevant rows as text into `decisions.md`.
 4. **Inputs per lens:** exactly the table in `goldfish.md` §1. Links in the
    target that point outside the repository: ask before including them.
-5. **Added panels.** For `subtask`, `task` and `pr`, add:
-   - `sensitive` when the diff touches auth, user or tenant data, money,
-     migrations, concurrency or external calls, and always when the task's
-     mode sets `always_sensitive`;
-   - `migration` when the task moves existing code to another framework,
-     library, runtime, platform or language version and its behavior must
-     stay the same;
-   - `database` when the diff adds or changes database scripts (schema, data,
-     reference data, grants, stored code).
-
-   Write each as `true` or `false` in the round record.
+5. **Added panels.** Add each panel that applies, and write each flag as
+   `true` or `false` in the round record:
+   - `sensitive` (`subtask`, `task`, `pr`) when the diff touches auth, user or
+     tenant data, money, database migrations, concurrency or external calls,
+     and always when the task's mode sets `always_sensitive`;
+   - `port` (`spec`, `subtask`, `task`, `pr`) when the task's Tasks row has
+     `Port` set: the task ports existing code to another framework, library,
+     runtime, platform or language version, and its behavior must stay the
+     same. `plan` sets it once per task, so every round of the task uses the
+     same value; the gate refuses a round that differs from earlier ones. A
+     database migration is not a port;
+   - `database` (`subtask`, `task`, `pr`) when the diff adds or changes
+     database scripts or migrations (schema, data, reference data, grants,
+     stored code). It is decided per diff.
 
 ## 2. Run one round
 
@@ -59,7 +62,7 @@ runs on its model tier (`models.md` §2).
 ## 3. Gate and when to stop
 
 Compute the round's result with the gate ([`gate.md`](gate.md)): write the round
-record (point, mode, sensitive, migration, database, lens statuses, findings
+record (point, mode, sensitive, port, database, lens statuses, findings
 with resolutions, the target's SHA-256) and, where code runs, `python3 ROOT/core/tools/matriarch.py
 gate <round.json> --previous <earlier rounds>` with the settings files. Use its
 result, including `move_on`. Clean rounds, waivers, `max_rounds` and what may happen next are all

@@ -53,7 +53,8 @@ Run each, stop the section at the first `fail` that makes the rest impossible:
    `memory.md` §2 (through the registry `Map` for adopted hubs): list missing
    properties, wrong types and missing select options (for example the Work log
    Status option `Archived`, the Tasks properties `Mode` and `Progress`). Missing ones are `warn`
-   for adopted hubs and `fail` for hubs made by `setup`.
+   for adopted hubs and `fail` for hubs made by `setup`; the Tasks property
+   `Port` (new in 0.4.0) is `warn` for every hub.
 6. **Queries:** run one filter query on the Work log that returns at most one
    row. It must work (`fail` if not). Then, for the Notion backend only, try one
    small SQL query that names two of the databases (read-only, at most one
