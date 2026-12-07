@@ -358,7 +358,7 @@ immutable review records, a policy state machine) are parked in the roadmap.
 
 ## 8. Roadmap
 
-Parked items and why: [`roadmap.md`](roadmap.md).
+Parked items and why: [`roadmap.md`](roadmap.md). Team central memory: [`central-memory.md`](central-memory.md).
 
 ## 9. Build and test
 
