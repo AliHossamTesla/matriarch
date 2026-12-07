@@ -4,6 +4,15 @@ Every change to `main` adds an entry here and raises the version in
 `plugin.json` and `pyproject.toml` (see `CONTRIBUTING.md`). Installed copies
 update when the version changes.
 
+## 0.4.1 (2026-12-07)
+
+- New design document `docs/central-memory.md`: a shared central memory per
+  project for teams, a read-only personal replica kept current by `sync`,
+  publishing documents with `share`, a one-time `migrate`, the leader's Inbox
+  with direct and review modes, and a doc for every finished task. Design only;
+  the commands are tracked in #20 and #21.
+- `docs/design.md` and `docs/roadmap.md` link to it.
+
 ## 0.4.0 (2026-12-03)
 
 - New lens `parity`: for a port of existing code to another framework,
