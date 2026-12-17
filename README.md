@@ -268,3 +268,10 @@ Issues and pull requests are welcome. Read [`CONTRIBUTING.md`](CONTRIBUTING.md)
 first; every change raises the version and is listed in
 [`CHANGELOG.md`](CHANGELOG.md). Report security problems privately
 ([`SECURITY.md`](SECURITY.md)).
+
+## Dedication
+
+For Ahmed Gamal, my first manager, who put the Elephant-Goldfish paper in front
+of me before I knew where it would lead, and who believed in me when I was just
+starting out. Matriarch began with your nudge. Thank you, from the heart.
+Read the full dedication in [`DEDICATION.md`](DEDICATION.md).
