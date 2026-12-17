@@ -204,7 +204,8 @@ Enforced with code where code runs (Claude Code, Codex):
 - confidentiality before anything leaves the machine or goes into memory
   (`matriarch.py export`, with a secret and personal-data scan). The scan is a
   pattern check for common secret formats and personal data, not a guarantee:
-  it can miss a secret in a format it does not know;
+  it can miss a secret in a format it does not know, or a phone number
+  written as a bare run of digits that does not start with `0` or `+`;
 - read-only reviewer agents in Claude Code: no write tools, no MCP, no
   `CLAUDE.md`;
 - merges bound to the reviewed commit (GitHub's merge `sha` guard).

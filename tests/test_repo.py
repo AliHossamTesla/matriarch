@@ -349,6 +349,27 @@ def test_scan_leaves_ordinary_lines_alone(tmp_path, line):
     assert code == 0, out
 
 
+@pytest.mark.parametrize("line, flagged", [
+    ("Date: 2026-12-17 10:00:00", False),
+    ("order total 1234567890123", False),
+    ("range 2026-01-01 - 2026-12-31", False),
+    ("at 2026-12-17T10:00:00Z", False),
+    ("years 2026-2027", False),
+    ("call +20 100 123 4567", True),
+    ("call +1-415-555-0100", True),
+    ("call (415) 555-0100", True),
+    ("call 01012345678", True),
+    ("call 010 1234 5678", True),
+    ("2026-12-17 call +20 100 123 4567", True),
+])
+def test_scan_phone_numbers(tmp_path, line, flagged):
+    f = tmp_path / "s.txt"
+    f.write_text(line + "\n")
+    code, out = _tool("scan", str(f))
+    kinds = {h["kind"] for h in out["hits"]}
+    assert ("phone number" in kinds) == flagged, out
+
+
 def test_config_rejects_overlapping_memory_paths(tmp_path):
     central = tmp_path / "central"
     (central / "me").mkdir(parents=True)
@@ -426,6 +447,34 @@ def test_which_picks_the_project_by_folder_then_remote(tmp_path):
     assert out["effective"]["memory"]["central"]["backend"] == "files"
     code, out = _tool("config", "--user", str(user), "--cwd", str(side))
     assert out["effective"]["memory"]["central"]["backend"] == "notion"
+
+
+@pytest.mark.parametrize("url, expected", [
+    ("ssh://git@github.com:22/acme/shop.git", "github.com/acme/shop"),
+    ("git@github.com:Acme/Shop.git", "github.com/acme/shop"),
+    ("https://github.com/acme/shop/", "github.com/acme/shop"),
+    ("https://user:tok@github.com/acme/shop.git", "github.com/acme/shop"),
+    ("ssh://git@host:2222/o/n.git", "host/o/n"),
+    ("git@gitlab.com:group/sub/name.git", "gitlab.com/group/sub/name"),
+    ("git@github.com:/o/n.git", "github.com/o/n"),
+    ("https://github.com/o/n.git/", "github.com/o/n"),
+    ("/srv/Git/Shop.git", "/srv/Git/Shop"),
+    ("file:///srv/Git/Shop.git/", "/srv/Git/Shop"),
+])
+def test_normalize_remote(url, expected):
+    sys.path.insert(0, str(ROOT / "core/tools"))
+    import matriarch  # noqa: PLC0415
+    got = matriarch.normalize_remote(url)
+    assert got == expected
+    assert "tok" not in got and "user" not in got
+
+
+def test_which_ignores_case_in_repo_patterns(tmp_path):
+    repo = _git_repo(tmp_path / "shop", "https://github.com/acme/shop.git")
+    user = tmp_path / "u.yaml"
+    user.write_text("projects:\n  Shop:\n    match: {repo: ['Acme/Shop']}\n")
+    code, out = _tool("which", "--user", str(user), "--cwd", str(repo))
+    assert code == 0 and out["project"] == "Shop" and out["remote"] == "github.com/acme/shop"
 
 
 def test_dashboard_invariants_match_the_tool():
