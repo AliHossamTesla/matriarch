@@ -4,7 +4,7 @@ Every change to `main` adds an entry here and raises the version in
 `plugin.json` and `pyproject.toml` (see `CONTRIBUTING.md`). Installed copies
 update when the version changes.
 
-## 0.4.7 (2026-12-17)
+## 0.4.5 (2026-12-17)
 
 - `which` now checks the user settings file with the same schema check as
   `config`, so the two no longer disagree. A string `match.path` or
@@ -13,6 +13,37 @@ update when the version changes.
   Type errors use the right article (`an array`, `an object`, `an integer`),
   and the settings dashboard shows an error for a string there instead of
   splitting it into characters (#31).
+
+## 0.4.4 (2026-12-17)
+
+### Security
+
+- `scan` (and so `export`) now finds more secret formats: fine-grained GitHub
+  tokens (`github_pat_`), GitLab tokens, Google API keys, Anthropic and OpenAI
+  keys (`sk-ant-`, `sk-proj-`, and a bare `sk-` key with a digit), Stripe keys,
+  npm tokens and `Bearer` tokens. Password and secret assignments are found in
+  JSON (`"api_key": "..."`). A bare `token:`, `key:` or `credentials:` is a hit
+  when its value has 20+ characters with a digit and a letter, except a value
+  shaped like a code name (`user_id_2024_primary_lookup`). The README and
+  `core/goldfish.md` say what the scan covers and that it is not a
+  guarantee (#25).
+
+## 0.4.3 (2026-12-17)
+
+- `scan` no longer reports dates, times, date ranges or long numbers as phone
+  numbers. Dates and times are removed for the phone check only, and a
+  candidate counts when it starts with `+`, has separators and at least 3 digit
+  groups, or is 10 or 11 digits starting with `0`. Numbers in brackets, such as
+  `(415) 555-0100`, are now found. A bare run of digits in another form is not
+  flagged; the README lists this limit (#26).
+
+## 0.4.2 (2026-12-17)
+
+- `which` now matches git remotes with a port (`ssh://git@host:22/o/n.git`),
+  a different case (`Acme/Shop`), a trailing `/` or a leading `/` in the scp
+  form. Remotes and `repo` patterns are normalized to `host/owner/name` and
+  compared ignoring case; local paths keep their case. The `remote` output is
+  the normalized form and never holds a user or password (#24).
 
 ## 0.4.0 (2026-12-03)
 
