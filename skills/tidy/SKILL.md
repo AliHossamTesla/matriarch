@@ -59,7 +59,8 @@ list:
    scheduled run. Rows with a section name twice, and `## ` sections that are
    not properties of that database (`memory.md` §2), come from text that once
    split a section: show them to the owner to merge or delete. There is no
-   automatic repair.
+   automatic repair. Rows it cannot read (not UTF-8, no permission) are skipped
+   by every query: name each file to the owner.
 
 ## 3. Drift checks (when a repository is available)
 

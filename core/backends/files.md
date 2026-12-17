@@ -93,7 +93,12 @@ is `{"error": …}` with exit code 1.
 | `update_row` | `set <file> Key=Value …` for one-line properties; `section <file> <Name> <textfile>` for multi-line ones |
 | `child_page` | write `<parent without .md>/<title>.md` |
 | `edit_page` | `section <file> <Name> <textfile>` (for example the hub's `Where we are`) |
-| `tidy` check | `check <central>` lists leftover `.tmp-*.md` files older than one hour and rows with a section name twice; it changes nothing |
+| `tidy` check | `check <central>` lists leftover `.tmp-*.md` files older than one hour, rows with a section name twice and rows it cannot read; it changes nothing |
+
+A row that cannot be read (not UTF-8, or no permission) is skipped by `query`,
+which prints a `{"warning": "row skipped", …}` line naming the file. When you
+see one, tell the owner which files were skipped. A UTF-16 file is read, and
+the next write saves it as UTF-8. `doctor` and `tidy` list unreadable rows.
 
 Two sessions running `set` or `section` on the same row at the same time can
 still lose one of the updates: the tool reads, changes and writes the row with

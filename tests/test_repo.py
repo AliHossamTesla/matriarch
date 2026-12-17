@@ -287,6 +287,68 @@ def test_files_section_refuses_bad_names(tmp_path, name):
     assert code == 1 and "bad section name" in out["error"]
 
 
+def test_files_query_skips_an_unreadable_row(tmp_path):
+    d = tmp_path / "tasks"
+    _files("new", d, "T-01", "Status=Open")
+    (d / "BAD.md").write_bytes(b"---\nStatus: Open\n---\n\xff bad\n")
+    code, rows, err = _files("query", d, "Status=Open")
+    assert code == 0 and [Path(r["file"]).name for r in rows] == ["T-01.md"]
+    warn = json.loads(err.strip().splitlines()[-1])
+    assert warn["warning"] == "row skipped" and warn["file"].endswith("BAD.md") and "UTF-8" in warn["reason"]
+    code, out, _ = _files("get", d / "BAD.md")
+    assert code == 1 and "BAD.md" in out["error"] and "not valid UTF-8" in out["error"]
+    assert list(_files("check", tmp_path)[1]["unreadable_rows"]) == [str(d / "BAD.md")]
+
+
+def test_files_reads_utf16_rows(tmp_path):
+    d = tmp_path / "tasks"
+    d.mkdir()
+    (d / "W.md").write_bytes("---\nStatus: Open\n---\nbody\n".encode("utf-16"))
+    code, rows, _ = _files("query", d, "Status=Open")
+    assert code == 0 and len(rows) == 1
+    _files("set", d / "W.md", "Status=Done")
+    assert (d / "W.md").read_bytes().startswith(b"---\nStatus: Done")
+
+
+@pytest.mark.skipif(sys.platform == "win32" or (hasattr(__import__("os"), "geteuid") and __import__("os").geteuid() == 0),
+                    reason="POSIX permissions, not as root")
+def test_files_query_skips_a_row_without_permission(tmp_path):
+    d = tmp_path / "tasks"
+    _files("new", d, "T-01", "Status=Open")
+    _files("new", d, "T-02", "Status=Open")
+    (d / "T-02.md").chmod(0)
+    try:
+        code, rows, err = _files("query", d, "Status=Open")
+        assert code == 0 and len(rows) == 1 and "cannot read" in err
+        code, out, _ = _files("get", d / "T-02.md")
+        assert code == 1 and "cannot read" in out["error"]
+    finally:
+        (d / "T-02.md").chmod(0o644)
+
+
+def test_files_tool_unexpected_errors_are_json(tmp_path, monkeypatch, capsys):
+    ft = _files_module()
+    def boom(*a):
+        raise RuntimeError("surprise")
+    monkeypatch.setitem(ft.__dict__, "cmd_get", boom)
+    assert ft.main(["files_tool.py", "get", "x"]) == 1
+    assert json.loads(capsys.readouterr().out) == {"error": "RuntimeError: surprise"}
+    code, out, _ = _files("get", "a", "b")  # wrong number of arguments: still says so
+    assert code == 1 and "argument" in out["error"]
+
+
+def test_doctor_lists_unreadable_rows(tmp_path):
+    mem = tmp_path / "central"
+    (mem / "p" / "tasks").mkdir(parents=True)
+    (mem / "p" / "tasks" / "BAD.md").write_bytes(b"\xff\xfe\x00\xd8")  # broken UTF-16
+    (mem / "p" / "tasks" / "BAD2.md").write_bytes(b"ok \xff")
+    user = tmp_path / "u.yaml"
+    user.write_text(f"memory:\n  central: {{backend: files, path: '{mem}'}}\n")
+    code, out = _tool("doctor", "--user", str(user), "--cwd", str(tmp_path))
+    rows = [c for c in out["checks"] if c["check"] == "central memory rows"]
+    assert rows and rows[0]["status"] == "warn" and "BAD2.md" in rows[0]["detail"]
+
+
 TOOL = ROOT / "core/tools/matriarch.py"
 SHA_A = "a" * 64
 SHA_B = "b" * 64

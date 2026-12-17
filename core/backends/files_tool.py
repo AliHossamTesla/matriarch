@@ -8,13 +8,16 @@
   files_tool.py section <file> <Name> <textfile>  replace or add the "## <Name>" section
                                                  (multi-line properties: Statement, Progress, ...)
   files_tool.py check <dir>                    problems to show the owner (tidy): leftover
-                                                 temp files older than one hour and rows with
-                                                 a section name twice; never changes anything
+                                                 temp files older than one hour, rows with
+                                                 a section name twice, unreadable rows;
+                                                 never changes anything
 
 Rows are the `*.md` files of a folder whose names do not start with `.`.
 Filters: Key=Value (exact; Key=a|b for any of several), Key!=Value, Key~text
 (contains, any case), Key>=YYYY-MM-DD, Key<=YYYY-MM-DD. Checkboxes are true or false.
-Output is JSON; errors are {"error": ...} with exit code 1.
+Output is JSON; errors are {"error": ...} with exit code 1. When query skips a row
+it cannot read, it prints {"warning": "row skipped", "file": ..., "reason": ...}
+to stderr, one line per file, and still exits 0.
 """
 from __future__ import annotations
 
@@ -38,9 +41,20 @@ class Fail(Exception):
 
 
 def read(path: Path) -> str:
+    """The file's text. A UTF-16 file (with its byte order mark, as some Windows
+    editors save) is read too; every write is UTF-8, so the next write converts it."""
     if not path.is_file():
         raise Fail(f"no such file: {path}")
-    return path.read_text(encoding="utf-8-sig")
+    try:
+        data = path.read_bytes()
+    except OSError as e:
+        raise Fail(f"{path}: cannot read: {e.strerror or e}")
+    try:
+        if data[:2] in (b"\xff\xfe", b"\xfe\xff"):
+            return data.decode("utf-16")
+        return data.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        raise Fail(f"{path}: not valid UTF-8")
 
 
 def parse(text: str) -> tuple[dict, str]:
@@ -201,7 +215,12 @@ def cmd_query(directory: str, *args: str) -> list:
     filters = parse_args(list(args), {"=", "!=", "~", ">=", "<="})
     rows = []
     for f in row_files(need_dir(directory)):
-        props, _ = parse(read(f))
+        try:
+            props, _ = parse(read(f))
+        except Fail as e:  # one bad file must not hide every other row
+            warn = {"warning": "row skipped", "file": str(f), "reason": str(e)}
+            print(json.dumps(warn, ensure_ascii=False), file=sys.stderr)
+            continue
         if matches(props, filters):
             rows.append({"file": str(f), **props})
     rows.sort(key=lambda r: (r.get("Date", ""), r["file"]), reverse=True)
@@ -273,13 +292,18 @@ def cmd_check(directory: str) -> dict:
     now = time.time()
     leftovers = sorted(str(f) for f in root.rglob(f"{TEMP_PREFIX}*.md")
                        if f.is_file() and now - f.stat().st_mtime > 3600)
-    dups = {}
+    dups, unreadable = {}, {}
     for f in sorted(root.rglob("*.md")):
         if f.is_file() and not f.name.startswith("."):
-            names = duplicate_sections(parse(read(f))[1])
+            try:
+                names = duplicate_sections(parse(read(f))[1])
+            except Fail as e:
+                unreadable[str(f)] = str(e)
+                continue
             if names:
                 dups[str(f)] = names
-    return {"folder": str(root), "leftover_temp_files": leftovers, "duplicate_sections": dups}
+    return {"folder": str(root), "leftover_temp_files": leftovers, "duplicate_sections": dups,
+            "unreadable_rows": unreadable}
 
 
 def main(argv: list[str]) -> int:
@@ -290,8 +314,11 @@ def main(argv: list[str]) -> int:
         return 2
     try:
         result = commands[argv[1]](*argv[2:])
-    except (Fail, TypeError) as e:
+    except (Fail, TypeError) as e:  # TypeError: wrong number of arguments
         print(json.dumps({"error": str(e)}))
+        return 1
+    except Exception as e:  # noqa: BLE001  keep the JSON contract for anything else
+        print(json.dumps({"error": f"{type(e).__name__}: {e}"}))
         return 1
     print(json.dumps(result, ensure_ascii=False, indent=2))
     return 0
