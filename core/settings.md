@@ -62,7 +62,11 @@ before the memory can be read.
    `project.*` and tell the owner.
 4. Validate: where code runs, save the user file and the hub's Settings block
    to files and run `python3 ROOT/core/tools/matriarch.py config --user <file>
-   --project <file>`. Any error or broken invariant: tell the owner and stop
+   --project <file>`. Without `--user`, the tool reads `$MATRIARCH_CONFIG`,
+   else `~/.matriarch/config.yaml` when it exists; `--no-user` uses the
+   defaults only (`config`, `gate`, `export`, `which`, `doctor`). `gate` and
+   `export` need `--project <file>` or `--no-project` on purpose, and print the
+   SHA-256 and layers of the settings they used. Any error or broken invariant: tell the owner and stop
    before any write, commit or merge. In a chat app, check the keys against the
    schema by hand and use the default for any key you cannot validate.
 5. In your first message, name only the settings that differ from the defaults
