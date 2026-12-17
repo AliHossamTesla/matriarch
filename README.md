@@ -203,6 +203,8 @@ Enforced with code where code runs (Claude Code, Codex):
   personal and central memory folders kept apart;
 - confidentiality before anything leaves the machine or goes into memory
   (`matriarch.py export`, with a secret and personal-data scan);
+  the scan uses patterns, so it can miss data: for example, a phone number
+  written as a bare run of digits that does not start with `0` or `+`;
 - read-only reviewer agents in Claude Code: no write tools, no MCP, no
   `CLAUDE.md`;
 - merges bound to the reviewed commit (GitHub's merge `sha` guard).
