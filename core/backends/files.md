@@ -48,7 +48,11 @@ crash can leave a `.tmp-*.md` file behind; `tidy` lists those for the owner.
   target row's ID (or IDs, comma-separated).
 - **Multi-line properties** (Statement, Progress, Notes, Summary, Answer, Body)
   go in the body, each under its own `## <Property>` heading, written with the
-  `section` command.
+  `section` command. `## ` is kept for property names: the `section` command
+  writes a `## ` line in the text as `### ` (except inside a fenced code
+  block) and closes a code fence the text leaves open. A `## ` line inside a
+  fenced code block never starts a section. When a row has one name twice, `get`
+  and `section` use the first and `get` lists it under `duplicate_sections`.
 - Anything else in the body is the row's page.
 
 ```markdown
@@ -89,7 +93,7 @@ is `{"error": …}` with exit code 1.
 | `update_row` | `set <file> Key=Value …` for one-line properties; `section <file> <Name> <textfile>` for multi-line ones |
 | `child_page` | write `<parent without .md>/<title>.md` |
 | `edit_page` | `section <file> <Name> <textfile>` (for example the hub's `Where we are`) |
-| `tidy` check | `check <central>` lists leftover `.tmp-*.md` files older than one hour; it never deletes them |
+| `tidy` check | `check <central>` lists leftover `.tmp-*.md` files older than one hour and rows with a section name twice; it changes nothing |
 
 Two sessions running `set` or `section` on the same row at the same time can
 still lose one of the updates: the tool reads, changes and writes the row with

@@ -56,7 +56,10 @@ list:
    on `memory.personal.path`) and list what it reports. Leftover `.tmp-*.md`
    files older than one hour come from a write that stopped halfway; offer to
    delete them with the owner. Never delete them on your own, also not in a
-   scheduled run.
+   scheduled run. Rows with a section name twice, and `## ` sections that are
+   not properties of that database (`memory.md` §2), come from text that once
+   split a section: show them to the owner to merge or delete. There is no
+   automatic repair.
 
 ## 3. Drift checks (when a repository is available)
 

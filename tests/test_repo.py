@@ -220,6 +220,73 @@ def test_files_check_lists_old_temp_files(tmp_path):
     assert old.exists()  # never deletes
 
 
+def _section(tmp_path, row, name, text):
+    f = tmp_path / "text.txt"
+    f.write_text(text)
+    return _files("section", row, name, f)
+
+
+def _row(tmp_path):
+    _files("new", tmp_path / "tasks", "T-01", "Status=Open")
+    return tmp_path / "tasks" / "T-01.md"
+
+
+def test_files_section_with_a_heading_line_is_replaced_whole(tmp_path):
+    row = _row(tmp_path)
+    code, out, _ = _section(tmp_path, row, "Progress", "line1\n## Notes inside\nline2\n")
+    assert code == 0 and out["demoted_headings"] == 1
+    got = _files("get", row)[1]
+    assert list(got["sections"]) == ["Progress"] and "### Notes inside" in got["sections"]["Progress"]
+    _section(tmp_path, row, "Progress", "replaced\n")
+    got = _files("get", row)[1]
+    assert got["sections"] == {"Progress": "replaced"}
+    assert "line2" not in got["body"]
+
+
+def test_files_section_fences(tmp_path):
+    row = _row(tmp_path)
+    _section(tmp_path, row, "Progress", "```\n## not a heading\n```\nafter\n")
+    got = _files("get", row)[1]
+    assert got["sections"] == {"Progress": "```\n## not a heading\n```\nafter"}
+    code, out, _ = _section(tmp_path, row, "Notes", "````\n```\n## x\n````\n")
+    assert "demoted_headings" not in out
+    assert _files("get", row)[1]["sections"]["Notes"] == "````\n```\n## x\n````"
+
+
+def test_files_section_closes_an_open_fence(tmp_path):
+    row = _row(tmp_path)
+    code, out, _ = _section(tmp_path, row, "Progress", "start\n~~~~\ncode\n")
+    assert out["closed_fence"] is True
+    _section(tmp_path, row, "Status", "ok\n")
+    got = _files("get", row)[1]["sections"]
+    assert got["Progress"].endswith("~~~~") and got["Status"] == "ok"
+
+
+def test_files_duplicate_sections_use_the_first(tmp_path):
+    row = _row(tmp_path)
+    row.write_text(row.read_text() + "## Progress\nfirst\n\n## Progress\nsecond\n")
+    got = _files("get", row)[1]
+    assert got["sections"]["Progress"] == "first" and got["duplicate_sections"] == ["Progress"]
+    _section(tmp_path, row, "Progress", "new\n")
+    body = _files("get", row)[1]["body"]
+    assert "new" in body and "first" not in body and "second" in body
+    assert _files("check", tmp_path)[1]["duplicate_sections"] == {str(row): ["Progress"]}
+
+
+def test_files_section_keeps_the_next_section(tmp_path):
+    row = _row(tmp_path)
+    _section(tmp_path, row, "Statement", "s1\n")
+    _section(tmp_path, row, "Progress", "p1\n")
+    _section(tmp_path, row, "Statement", "s2\n")
+    assert _files("get", row)[1]["sections"] == {"Statement": "s2", "Progress": "p1"}
+
+
+@pytest.mark.parametrize("name", ["A\nB", "", "# X"])
+def test_files_section_refuses_bad_names(tmp_path, name):
+    code, out, _ = _section(tmp_path, _row(tmp_path), name, "x\n")
+    assert code == 1 and "bad section name" in out["error"]
+
+
 TOOL = ROOT / "core/tools/matriarch.py"
 SHA_A = "a" * 64
 SHA_B = "b" * 64
