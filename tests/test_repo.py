@@ -449,6 +449,23 @@ def test_which_picks_the_project_by_folder_then_remote(tmp_path):
     assert out["effective"]["memory"]["central"]["backend"] == "notion"
 
 
+def test_which_and_config_agree_on_a_string_match_path(tmp_path):
+    user = tmp_path / "u.yaml"
+    user.write_text(f"projects:\n  shop:\n    match:\n      path: {tmp_path}\n")
+    code_w, out_w = _tool("which", "--user", str(user), "--cwd", str(tmp_path))
+    code_c, out_c = _tool("config", "--user", str(user), "--cwd", str(tmp_path))
+    msg = f"user.projects.shop.match.path: must be an array, for example path: [{tmp_path}]"
+    assert code_w == 2 and msg in out_w["error"]
+    assert code_c == 1 and msg in out_c["errors"]
+
+
+def test_type_errors_use_the_right_article(tmp_path):
+    user = tmp_path / "u.yaml"
+    user.write_text("projects: [a]\n")
+    code, out = _tool("config", "--user", str(user))
+    assert code == 1 and "user.projects: must be an object" in out["errors"]
+
+
 @pytest.mark.parametrize("url, expected", [
     ("ssh://git@github.com:22/acme/shop.git", "github.com/acme/shop"),
     ("git@github.com:Acme/Shop.git", "github.com/acme/shop"),

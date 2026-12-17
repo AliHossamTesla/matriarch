@@ -211,7 +211,11 @@ def validate(value, schema: dict, defs: dict, path: str, errors: list[str], laye
         if "maximum" in schema and value > schema["maximum"]:
             errors.append(f"{path}: must be at most {schema['maximum']}")
     elif t in types and not isinstance(value, types[t]):
-        errors.append(f"{path}: must be a {t}")
+        article = "an" if t[0] in "aeiou" else "a"
+        hint = ""
+        if t == "array" and isinstance(value, (str, int, float)) and not isinstance(value, bool):
+            hint = f", for example {path.rsplit('.', 1)[-1]}: [{value}]"
+        errors.append(f"{path}: must be {article} {t}{hint}")
         return
     if isinstance(value, str):
         if "minLength" in schema and len(value) < schema["minLength"]:
@@ -412,8 +416,7 @@ def which(projects: dict, cwd: Path) -> dict:
     cwd = cwd.expanduser().resolve()
     by_path = []
     def listed(entry, key):
-        v = (entry.get("match") or {}).get(key) or []
-        return [v] if isinstance(v, str) else list(v)
+        return list((entry.get("match") or {}).get(key) or [])
     for name, entry in projects.items():
         best = None
         for raw in listed(entry, "path"):
@@ -448,6 +451,17 @@ def which(projects: dict, cwd: Path) -> dict:
     return {"project": None, "how": "no match: ask the owner which project", "remote": remote}
 
 
+def user_layer_errors(data: dict, schema: dict | None = None, defs: dict | None = None) -> list[str]:
+    """Schema errors in a user settings file, as config reports them (layer mode)."""
+    if schema is None:
+        schema = json.loads((ROOT / "settings/schema.json").read_text())
+        defs = schema.get("$defs", {})
+    bad = [k for k in data if k not in ("user", "memory", "models", "schedule", "projects")]
+    errors = [f"user file: {k} is not a user key" for k in bad]
+    validate(data, schema, defs or {}, "user", errors, layer=True)
+    return errors
+
+
 def config(user: str | None, project: str | None, project_name: str | None = None,
            cwd: str | None = None) -> tuple[dict, bool]:
     schema = json.loads((ROOT / "settings/schema.json").read_text())
@@ -457,14 +471,14 @@ def config(user: str | None, project: str | None, project_name: str | None = Non
     layers = {}
     if user:
         layers["user"] = load_yaml(user)
-        bad = [k for k in layers["user"] if k not in ("user", "memory", "models", "schedule", "projects")]
-        errors += [f"user file: {k} is not a user key" for k in bad]
+        errors += user_layer_errors(layers["user"], schema, defs)
     if project:
         layers["project"] = load_yaml(project)
         bad = [k for k in layers["project"] if k != "project"]
         errors += [f"project settings: {k} is not a project key" for k in bad]
     for name, data in layers.items():
-        validate(data, schema, defs, name, errors, layer=True)
+        if name != "user":  # checked above
+            validate(data, schema, defs, name, errors, layer=True)
     if errors:
         # Wrong types would break matching and merging; report what was found.
         return {"ok": False, "errors": errors, "warnings": [], "project_match": {},
@@ -834,7 +848,13 @@ def main(argv: list[str]) -> int:
             opts, rest = parse_opts(args, {"--user", "--cwd"})
             if rest:
                 raise InputError(f"unexpected argument {rest[0]!r}")
-            projects = load_yaml(opts["--user"]).get("projects", {}) if opts.get("--user") else {}
+            projects = {}
+            if opts.get("--user"):
+                data = load_yaml(opts["--user"])
+                errors = user_layer_errors(data)
+                if errors:  # the same check config uses, so the two never disagree
+                    raise InputError("; ".join(errors))
+                projects = data.get("projects", {})
             result = which(projects, Path(opts.get("--cwd") or os.getcwd()))
             ok = bool(result["project"])
         elif cmd == "scan":

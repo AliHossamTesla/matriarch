@@ -4,6 +4,16 @@ Every change to `main` adds an entry here and raises the version in
 `plugin.json` and `pyproject.toml` (see `CONTRIBUTING.md`). Installed copies
 update when the version changes.
 
+## 0.4.5 (2026-12-17)
+
+- `which` now checks the user settings file with the same schema check as
+  `config`, so the two no longer disagree. A string `match.path` or
+  `match.repo` was never valid for `config`; `which` used to accept it and now
+  stops with the same message (`must be an array, for example path: [...]`).
+  Type errors use the right article (`an array`, `an object`, `an integer`),
+  and the settings dashboard shows an error for a string there instead of
+  splitting it into characters (#31).
+
 ## 0.4.4 (2026-12-17)
 
 ### Security
