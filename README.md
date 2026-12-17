@@ -202,8 +202,9 @@ Enforced with code where code runs (Claude Code, Codex):
 - settings validation and its invariants (`matriarch.py config`), including
   personal and central memory folders kept apart;
 - confidentiality before anything leaves the machine or goes into memory
-  (`matriarch.py export`, with a secret and personal-data scan);
-  the scan uses patterns, so it can miss data: for example, a phone number
+  (`matriarch.py export`, with a secret and personal-data scan). The scan is a
+  pattern check for common secret formats and personal data, not a guarantee:
+  it can miss a secret in a format it does not know, or a phone number
   written as a bare run of digits that does not start with `0` or `+`;
 - read-only reviewer agents in Claude Code: no write tools, no MCP, no
   `CLAUDE.md`;

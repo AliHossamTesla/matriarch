@@ -303,6 +303,52 @@ def test_scan_and_export(tmp_path):
     assert _tool("export", "--to", "external", "--approved-by", "owner", "--project", str(proj), str(dirty))[0] == 1
 
 
+# Realistic tokens are built by concatenation so push protection does not block the repository.
+_SECRET_LINES = {
+    "GitHub token": "token " + "ghp_" + "A1b2" * 9,
+    "GitHub fine-grained token": "github_" + "pat_" + "11ABCDEFG0123456789_" + "abcdefghijklmnopqrstuvwxyzABCDEFGHIJ",
+    "GitLab token": "glpat" + "-" + "Ab1" * 8,
+    "Google API key": "AI" + "za" + "SyA1234567890abcdefghijklmnopqrstuv",
+    "Anthropic key": "sk-" + "ant-" + "api03-" + "Ab1x" * 6,
+    "OpenAI project key": "sk-" + "proj-" + "Ab1x" * 6,
+    "bare sk- key": "sk-" + "Ab1x" * 8,
+    "Stripe key": "sk_" + "live_" + "Ab1x" * 6,
+    "npm token": "npm_" + "Ab1x" * 9,
+    "Bearer token": "Authorization: Bearer " + "abcdefghijklmnopqrstuvwxyz123456",
+    "issue: token": "token: github_" + "pat_11ABCDEFG0123456789_abcdefghijklmnopqrstuvwxyzABCDEFGHIJ",
+    "issue: key": "key: AI" + "zaSyA1234567890abcdefghijklmnopqrstu",
+    "JSON api_key": '{"api_key": "abcd1234efgh5678ijkl"}',
+    "JSON password": '"password": "hunter2hunter2"',
+    "JSON token": '"token": "' + "Zq3" * 8 + '"',
+    "hex key": "key: " + "0123456789abcdef" * 4,
+}
+_CLEAN_LINES = [
+    "primary key: id",
+    "token: <your token>",
+    "key: ${API_KEY}",
+    "key: user_id_2024_primary_lookup",
+    "uses sk-learn-compatible-estimator-design",
+    "target_sha256: " + "a" * 64,
+    "commit: " + "0123456789abcdef0123456789abcdef01234567",
+]
+
+
+@pytest.mark.parametrize("name", list(_SECRET_LINES))
+def test_scan_finds_secret_formats(tmp_path, name):
+    f = tmp_path / "s.txt"
+    f.write_text(_SECRET_LINES[name] + "\n")
+    code, out = _tool("scan", str(f))
+    assert code == 1 and out["hits"], name
+
+
+@pytest.mark.parametrize("line", _CLEAN_LINES)
+def test_scan_leaves_ordinary_lines_alone(tmp_path, line):
+    f = tmp_path / "s.txt"
+    f.write_text(line + "\n")
+    code, out = _tool("scan", str(f))
+    assert code == 0, out
+
+
 @pytest.mark.parametrize("line, flagged", [
     ("Date: 2026-12-17 10:00:00", False),
     ("order total 1234567890123", False),

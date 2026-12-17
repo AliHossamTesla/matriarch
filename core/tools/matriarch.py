@@ -560,12 +560,23 @@ def path_errors(s: dict) -> list[str]:
 SECRET_PATTERNS = [
     ("private key", re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----")),
     ("AWS access key", re.compile(r"\bAKIA[0-9A-Z]{16}\b")),
-    ("GitHub token", re.compile(r"\bgh[pousr]_[A-Za-z0-9]{30,}\b")),
+    ("GitHub token", re.compile(r"\b(gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{40,})\b")),
+    ("GitLab token", re.compile(r"\bglpat-[A-Za-z0-9_-]{20,}")),
+    ("Google API key", re.compile(r"\bAIza[0-9A-Za-z_-]{35}(?![0-9A-Za-z_-])")),
+    ("Anthropic or OpenAI key", re.compile(r"\bsk-(ant|proj)-[A-Za-z0-9_-]{20,}")),
+    ("API key (sk-)", re.compile(r"\bsk-(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{20,}")),
+    ("Stripe key", re.compile(r"\b[rs]k_(live|test)_[A-Za-z0-9]{20,}")),
+    ("npm token", re.compile(r"\bnpm_[A-Za-z0-9]{36}\b")),
+    ("Bearer token", re.compile(r"(?i)\bbearer\s+[A-Za-z0-9._~+/-]{20,}=*")),
     ("Slack token", re.compile(r"\bxox[abposr]-[A-Za-z0-9-]{10,}")),
     ("JWT", re.compile(r"\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{5,}")),
     ("credential in URL", re.compile(r"[a-z][a-z0-9+.-]*://[^/\s:@]+:[^@\s/]+@")),
     ("secret assignment", re.compile(r"(?i)\b\w*(password|passwd|pwd|secret|api[_-]?key|access[_-]?token|auth[_-]?token)\w*"
-                                     r"\s*[:=]\s*['\"]?(?!<|\$\{|\*{3}|x{3}|\.\.\.)[^\s'\"]{6,}")),
+                                     r"['\"]?\s*[:=]\s*['\"]?(?!<|\$\{|\*{3}|x{3}|\.\.\.)[^\s'\"]{6,}")),
+    # A bare token: or key: needs a value with a digit and a letter, 20+ characters.
+    ("token or key assignment", re.compile(r"(?i)\b(token|key|credentials?|bearer)['\"]?\s*[:=]\s*['\"]?"
+                                           r"(?!<|\$\{|\*{3}|x{3}|\.\.\.)(?=[^\s'\"]*\d)(?=[^\s'\"]*[A-Za-z])"
+                                           r"(?P<v>[^\s'\"]{20,})")),
     ("email address", re.compile(r"\b[A-Za-z0-9._%+-]+@(?!example\.(com|org|test)\b)[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")),
     # Phone numbers are checked by phone_hit(): a pattern alone flags dates and long numbers.
 ]
@@ -594,6 +605,19 @@ def phone_hit(line: str) -> str | None:
     return None
 
 
+def looks_like_identifier(value: str) -> bool:
+    """A code name such as user_id_2024_primary_lookup: lowercase letters, digits and
+    `_` only, at least two `_`, and at least two parts of 3 or more letters. Tokens
+    with an underscore prefix (npm_, github_pat_, sk_live_) have their own patterns."""
+    if not re.fullmatch(r"[a-z0-9_]+", value) or value.count("_") < 2:
+        return False
+    return sum(1 for part in value.split("_") if re.fullmatch(r"[a-z]{3,}", part)) >= 2
+
+
+# A hit of these kinds is dropped when its value passes the check.
+SKIP_VALUE = {"token or key assignment": looks_like_identifier}
+
+
 def scan(files: list[str]) -> list[dict]:
     hits = []
     for name in files:
@@ -601,8 +625,12 @@ def scan(files: list[str]) -> list[dict]:
         if not path.is_file():
             raise InputError(f"no such file: {path}")
         for n, line in enumerate(path.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
-            found = [(kind, m.group(0)) for kind, pattern in SECRET_PATTERNS
-                     for m in [pattern.search(line)] if m]
+            found = []
+            for kind, pattern in SECRET_PATTERNS:
+                skip = SKIP_VALUE.get(kind)
+                m = next((m for m in pattern.finditer(line) if not (skip and skip(m.group("v")))), None)
+                if m:
+                    found.append((kind, m.group(0)))
             phone = phone_hit(line)
             if phone:
                 found.append(("phone number", phone))
