@@ -4,6 +4,13 @@ Every change to `main` adds an entry here and raises the version in
 `plugin.json` and `pyproject.toml` (see `CONTRIBUTING.md`). Installed copies
 update when the version changes.
 
+## 0.4.6 (2026-12-17)
+
+- The status lines in `README.md` and `docs/design.md` now say v0.4 (they
+  still said v0.2). A test checks that they name the minor version in
+  `plugin.json`, and `AGENTS.md` rule 8 says to update them on a minor or
+  major bump (#32).
+
 ## 0.4.5 (2026-12-17)
 
 - `which` now checks the user settings file with the same schema check as

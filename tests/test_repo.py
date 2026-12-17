@@ -662,6 +662,13 @@ def test_model_tiers_must_keep_their_order(tmp_path):
     assert code == 1
 
 
+def test_status_lines_name_the_current_minor_version():
+    version = json.loads((ROOT / "plugin.json").read_text())["version"]
+    mm = ".".join(version.split(".")[:2])
+    assert f"**Status: v{mm}," in (ROOT / "README.md").read_text(), "update the README status line"
+    assert f"**Status:** v{mm}" in (ROOT / "docs/design.md").read_text(), "update the docs/design.md status line"
+
+
 def test_versions_agree_and_changelog_names_the_current_one():
     version = json.loads((ROOT / "plugin.json").read_text())["version"]
     py = re.search(r'^version = "([^"]+)"', (ROOT / "pyproject.toml").read_text(), re.M).group(1)
