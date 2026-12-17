@@ -41,8 +41,8 @@ Matriarch serves them all; the session works out which project it is in.
 2. **Pick the project row**, in this order:
    1. the project name or hub address the owner gave, or the `projects:` entry
       name from step 0;
-   2. the row whose `Repo` matches the git remote (compare `owner/name`, ignore
-      `.git` and the protocol). `Repo` may list several repositories,
+   2. the row whose `Repo` matches the git remote (compare `owner/name` ignoring
+      case, `.git`, a trailing `/`, the protocol, the user and the port). `Repo` may list several repositories,
       comma-separated, when a project spans a frontend and a backend;
    3. otherwise ask the owner one question: which project (list the Active
       rows). Never pick a project silently.

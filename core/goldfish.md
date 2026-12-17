@@ -108,8 +108,12 @@ context is not a goldfish review; do not run one and call it that.
 - **Before any packet, CLI run on another provider, or memory page holding code**,
   where code runs: `python3 ROOT/core/tools/matriarch.py export --to external|memory
   [--approved-by <owner>] <files>`. It scans for secrets and personal data and
-  applies the settings below; go on only if it exits 0. Any hit: show the owner
-  the lines and remove or mask them. In a chat app, do the same checks by hand:
+  applies the settings below; go on only if it exits 0. The scan knows private
+  keys; AWS, GitHub, GitLab, Google, Anthropic, OpenAI, Stripe, npm and Slack
+  tokens; Bearer tokens and JWTs; credentials in URLs; password, secret, key and
+  token assignments (also JSON-quoted); emails and phone numbers. It can miss
+  other formats, so still look. Any hit: show the owner the lines and remove or
+  mask them. In a chat app, do the same checks by hand:
   keys, tokens, passwords, connection strings, private keys, `.env` values, real
   names, phone numbers, emails, national IDs.
 - `external_review: deny`: no packets and no goldfish on another provider; use

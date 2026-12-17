@@ -369,6 +369,73 @@ def test_scan_and_export(tmp_path):
     assert _tool("export", "--to", "external", "--approved-by", "owner", "--project", str(proj), str(dirty))[0] == 1
 
 
+# Realistic tokens are built by concatenation so push protection does not block the repository.
+_SECRET_LINES = {
+    "GitHub token": "token " + "ghp_" + "A1b2" * 9,
+    "GitHub fine-grained token": "github_" + "pat_" + "11ABCDEFG0123456789_" + "abcdefghijklmnopqrstuvwxyzABCDEFGHIJ",
+    "GitLab token": "glpat" + "-" + "Ab1" * 8,
+    "Google API key": "AI" + "za" + "SyA1234567890abcdefghijklmnopqrstuv",
+    "Anthropic key": "sk-" + "ant-" + "api03-" + "Ab1x" * 6,
+    "OpenAI project key": "sk-" + "proj-" + "Ab1x" * 6,
+    "bare sk- key": "sk-" + "Ab1x" * 8,
+    "Stripe key": "sk_" + "live_" + "Ab1x" * 6,
+    "npm token": "npm_" + "Ab1x" * 9,
+    "Bearer token": "Authorization: Bearer " + "abcdefghijklmnopqrstuvwxyz123456",
+    "issue: token": "token: github_" + "pat_11ABCDEFG0123456789_abcdefghijklmnopqrstuvwxyzABCDEFGHIJ",
+    "issue: key": "key: AI" + "zaSyA1234567890abcdefghijklmnopqrstu",
+    "JSON api_key": '{"api_key": "abcd1234efgh5678ijkl"}',
+    "JSON password": '"password": "hunter2hunter2"',
+    "JSON token": '"token": "' + "Zq3" * 8 + '"',
+    "hex key": "key: " + "0123456789abcdef" * 4,
+}
+_CLEAN_LINES = [
+    "primary key: id",
+    "token: <your token>",
+    "key: ${API_KEY}",
+    "key: user_id_2024_primary_lookup",
+    "uses sk-learn-compatible-estimator-design",
+    "target_sha256: " + "a" * 64,
+    "commit: " + "0123456789abcdef0123456789abcdef01234567",
+]
+
+
+@pytest.mark.parametrize("name", list(_SECRET_LINES))
+def test_scan_finds_secret_formats(tmp_path, name):
+    f = tmp_path / "s.txt"
+    f.write_text(_SECRET_LINES[name] + "\n")
+    code, out = _tool("scan", str(f))
+    assert code == 1 and out["hits"], name
+
+
+@pytest.mark.parametrize("line", _CLEAN_LINES)
+def test_scan_leaves_ordinary_lines_alone(tmp_path, line):
+    f = tmp_path / "s.txt"
+    f.write_text(line + "\n")
+    code, out = _tool("scan", str(f))
+    assert code == 0, out
+
+
+@pytest.mark.parametrize("line, flagged", [
+    ("Date: 2026-12-17 10:00:00", False),
+    ("order total 1234567890123", False),
+    ("range 2026-01-01 - 2026-12-31", False),
+    ("at 2026-12-17T10:00:00Z", False),
+    ("years 2026-2027", False),
+    ("call +20 100 123 4567", True),
+    ("call +1-415-555-0100", True),
+    ("call (415) 555-0100", True),
+    ("call 01012345678", True),
+    ("call 010 1234 5678", True),
+    ("2026-12-17 call +20 100 123 4567", True),
+])
+def test_scan_phone_numbers(tmp_path, line, flagged):
+    f = tmp_path / "s.txt"
+    f.write_text(line + "\n")
+    code, out = _tool("scan", str(f))
+    kinds = {h["kind"] for h in out["hits"]}
+    assert ("phone number" in kinds) == flagged, out
+
+
 def test_config_rejects_overlapping_memory_paths(tmp_path):
     central = tmp_path / "central"
     (central / "me").mkdir(parents=True)
@@ -446,6 +513,51 @@ def test_which_picks_the_project_by_folder_then_remote(tmp_path):
     assert out["effective"]["memory"]["central"]["backend"] == "files"
     code, out = _tool("config", "--user", str(user), "--cwd", str(side))
     assert out["effective"]["memory"]["central"]["backend"] == "notion"
+
+
+def test_which_and_config_agree_on_a_string_match_path(tmp_path):
+    user = tmp_path / "u.yaml"
+    user.write_text(f"projects:\n  shop:\n    match:\n      path: {tmp_path}\n")
+    code_w, out_w = _tool("which", "--user", str(user), "--cwd", str(tmp_path))
+    code_c, out_c = _tool("config", "--user", str(user), "--cwd", str(tmp_path))
+    msg = f"user.projects.shop.match.path: must be an array, for example path: [{tmp_path}]"
+    assert code_w == 2 and msg in out_w["error"]
+    assert code_c == 1 and msg in out_c["errors"]
+
+
+def test_type_errors_use_the_right_article(tmp_path):
+    user = tmp_path / "u.yaml"
+    user.write_text("projects: [a]\n")
+    code, out = _tool("config", "--user", str(user))
+    assert code == 1 and "user.projects: must be an object" in out["errors"]
+
+
+@pytest.mark.parametrize("url, expected", [
+    ("ssh://git@github.com:22/acme/shop.git", "github.com/acme/shop"),
+    ("git@github.com:Acme/Shop.git", "github.com/acme/shop"),
+    ("https://github.com/acme/shop/", "github.com/acme/shop"),
+    ("https://user:tok@github.com/acme/shop.git", "github.com/acme/shop"),
+    ("ssh://git@host:2222/o/n.git", "host/o/n"),
+    ("git@gitlab.com:group/sub/name.git", "gitlab.com/group/sub/name"),
+    ("git@github.com:/o/n.git", "github.com/o/n"),
+    ("https://github.com/o/n.git/", "github.com/o/n"),
+    ("/srv/Git/Shop.git", "/srv/Git/Shop"),
+    ("file:///srv/Git/Shop.git/", "/srv/Git/Shop"),
+])
+def test_normalize_remote(url, expected):
+    sys.path.insert(0, str(ROOT / "core/tools"))
+    import matriarch  # noqa: PLC0415
+    got = matriarch.normalize_remote(url)
+    assert got == expected
+    assert "tok" not in got and "user" not in got
+
+
+def test_which_ignores_case_in_repo_patterns(tmp_path):
+    repo = _git_repo(tmp_path / "shop", "https://github.com/acme/shop.git")
+    user = tmp_path / "u.yaml"
+    user.write_text("projects:\n  Shop:\n    match: {repo: ['Acme/Shop']}\n")
+    code, out = _tool("which", "--user", str(user), "--cwd", str(repo))
+    assert code == 0 and out["project"] == "Shop" and out["remote"] == "github.com/acme/shop"
 
 
 def test_dashboard_invariants_match_the_tool():
@@ -614,6 +726,13 @@ def test_model_tiers_must_keep_their_order(tmp_path):
     f.write_text("models:\n  order: [my-big, my-small]\n  tiers:\n    codex: {strong: my-small, standard: my-big, fast: ''}\n")
     code, out = _tool("config", "--user", str(f), "--cwd", str(tmp_path))
     assert code == 1
+
+
+def test_status_lines_name_the_current_minor_version():
+    version = json.loads((ROOT / "plugin.json").read_text())["version"]
+    mm = ".".join(version.split(".")[:2])
+    assert f"**Status: v{mm}," in (ROOT / "README.md").read_text(), "update the README status line"
+    assert f"**Status:** v{mm}" in (ROOT / "docs/design.md").read_text(), "update the docs/design.md status line"
 
 
 def test_versions_agree_and_changelog_names_the_current_one():
