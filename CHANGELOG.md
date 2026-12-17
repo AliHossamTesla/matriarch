@@ -4,6 +4,14 @@ Every change to `main` adds an entry here and raises the version in
 `plugin.json` and `pyproject.toml` (see `CONTRIBUTING.md`). Installed copies
 update when the version changes.
 
+## 0.4.2 (2026-12-17)
+
+- `which` now matches git remotes with a port (`ssh://git@host:22/o/n.git`),
+  a different case (`Acme/Shop`), a trailing `/` or a leading `/` in the scp
+  form. Remotes and `repo` patterns are normalized to `host/owner/name` and
+  compared ignoring case; local paths keep their case. The `remote` output is
+  the normalized form and never holds a user or password (#24).
+
 ## 0.4.0 (2026-12-03)
 
 - New lens `parity`: for a port of existing code to another framework,
