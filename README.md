@@ -10,7 +10,7 @@ Matriarch is a plugin for AI coding and chat assistants. It builds on Google's
 check the result. Matriarch adds what EGM does not have: **a project memory that
 outlives every chat**, and **review gates that code can check**.
 
-> **Status: v0.2, pre-beta.** The method ran by hand on real projects before
+> **Status: v0.5, pre-beta.** The method ran by hand on real projects before
 > this plugin existed; the plugin itself has not yet been run end to end on a
 > real project. See [Guarantees and limits](#guarantees-and-limits).
 
@@ -202,7 +202,10 @@ Enforced with code where code runs (Claude Code, Codex):
 - settings validation and its invariants (`matriarch.py config`), including
   personal and central memory folders kept apart;
 - confidentiality before anything leaves the machine or goes into memory
-  (`matriarch.py export`, with a secret and personal-data scan);
+  (`matriarch.py export`, with a secret and personal-data scan). The scan is a
+  pattern check for common secret formats and personal data, not a guarantee:
+  it can miss a secret in a format it does not know, or a phone number
+  written as a bare run of digits that does not start with `0` or `+`;
 - read-only reviewer agents in Claude Code: no write tools, no MCP, no
   `CLAUDE.md`;
 - merges bound to the reviewed commit (GitHub's merge `sha` guard).

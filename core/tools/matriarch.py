@@ -51,6 +51,7 @@ import os
 import re
 import subprocess
 import sys
+import urllib.parse
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -259,7 +260,11 @@ def validate(value, schema: dict, defs: dict, path: str, errors: list[str], laye
         if "maximum" in schema and value > schema["maximum"]:
             errors.append(f"{path}: must be at most {schema['maximum']}")
     elif t in types and not isinstance(value, types[t]):
-        errors.append(f"{path}: must be a {t}")
+        article = "an" if t[0] in "aeiou" else "a"
+        hint = ""
+        if t == "array" and isinstance(value, (str, int, float)) and not isinstance(value, bool):
+            hint = f", for example {path.rsplit('.', 1)[-1]}: [{value}]"
+        errors.append(f"{path}: must be {article} {t}{hint}")
         return
     if isinstance(value, str):
         if "minLength" in schema and len(value) < schema["minLength"]:
@@ -404,6 +409,35 @@ def load_yaml(path: str) -> dict:
     return data
 
 
+def normalize_remote(url: str) -> str | None:
+    """A git remote as host/owner/name, without user, password, port, `.git` or a
+    trailing `/`. Network remotes are lowercased (GitHub-style names ignore case);
+    local paths and file:// keep their case."""
+    url = (url or "").strip()
+    if not url:
+        return None
+    m = re.match(r"^([A-Za-z][A-Za-z0-9+.-]*)://(.*)$", url)
+    if m:
+        if m.group(1).lower() == "file":
+            path, network = m.group(2), False
+        else:
+            parts = urllib.parse.urlsplit(url)
+            host, path, network = parts.hostname or "", parts.path, True
+    else:
+        scp = re.match(r"^(?:[^@/:]+@)?([^/:]+):(.*)$", url)
+        if scp and not re.match(r"^[A-Za-z]:[\\/]", url):  # not a Windows drive
+            host, path, network = scp.group(1), scp.group(2), True
+        else:
+            path, network = url, False
+    path = re.sub(r"/+$", "", path)
+    path = re.sub(r"\.git$", "", path)
+    path = re.sub(r"/+$", "", path)
+    if not network:
+        return path or None
+    path = path.lstrip("/")
+    return f"{host}/{path}".lower() if path else host.lower() or None
+
+
 def git_remote(cwd: Path) -> str | None:
     """origin of the repository that contains cwd, as host/owner/name, or None."""
     try:
@@ -414,9 +448,16 @@ def git_remote(cwd: Path) -> str | None:
     url = out.stdout.strip()
     if out.returncode != 0 or not url:
         return None
-    url = re.sub(r"\.git$", "", url)
-    m = re.match(r"^(?:[a-z+]+://)?(?:[^@/]+@)?([^/:]+)[:/](.+)$", url)
-    return f"{m.group(1)}/{m.group(2)}" if m else url
+    return normalize_remote(url)
+
+
+def _pattern(pat: str) -> str:
+    """A `repo` match pattern, normalized like a remote."""
+    pat = str(pat).strip()
+    norm = normalize_remote(pat) if ("://" in pat or re.match(r"^[^/]*:", pat)) else None
+    if norm is None:
+        norm = re.sub(r"/+$", "", re.sub(r"\.git$", "", re.sub(r"/+$", "", pat)))
+    return norm.lower()
 
 
 def which(projects: dict, cwd: Path) -> dict:
@@ -424,8 +465,7 @@ def which(projects: dict, cwd: Path) -> dict:
     cwd = cwd.expanduser().resolve()
     by_path = []
     def listed(entry, key):
-        v = (entry.get("match") or {}).get(key) or []
-        return [v] if isinstance(v, str) else list(v)
+        return list((entry.get("match") or {}).get(key) or [])
     for name, entry in projects.items():
         best = None
         for raw in listed(entry, "path"):
@@ -448,15 +488,27 @@ def which(projects: dict, cwd: Path) -> dict:
         return {"project": by_path[0][1], "how": f"path {by_path[0][2]}", "remote": None}
     remote = git_remote(cwd)
     if remote:
-        short = remote.split("/", 1)[1] if "/" in remote else remote
+        low = remote.lower()
+        short = low.split("/", 1)[1] if "/" in low else low
         hits = sorted({name for name, entry in projects.items()
-                       for pat in listed(entry, "repo")
-                       if fnmatch.fnmatch(remote, pat) or fnmatch.fnmatch(short, pat)})
+                       for pat in map(_pattern, listed(entry, "repo"))
+                       if fnmatch.fnmatchcase(low, pat) or fnmatch.fnmatchcase(short, pat)})
         if len(hits) == 1:
             return {"project": hits[0], "how": f"repo {remote}", "remote": remote}
         if len(hits) > 1:
             return {"project": None, "how": "ambiguous", "candidates": hits, "remote": remote}
     return {"project": None, "how": "no match: ask the owner which project", "remote": remote}
+
+
+def user_layer_errors(data: dict, schema: dict | None = None, defs: dict | None = None) -> list[str]:
+    """Schema errors in a user settings file, as config reports them (layer mode)."""
+    if schema is None:
+        schema = json.loads((ROOT / "settings/schema.json").read_text())
+        defs = schema.get("$defs", {})
+    bad = [k for k in data if k not in ("user", "memory", "models", "schedule", "projects")]
+    errors = [f"user file: {k} is not a user key" for k in bad]
+    validate(data, schema, defs or {}, "user", errors, layer=True)
+    return errors
 
 
 def config(user: str | None, project: str | None, project_name: str | None = None,
@@ -468,14 +520,14 @@ def config(user: str | None, project: str | None, project_name: str | None = Non
     layers = {}
     if user:
         layers["user"] = load_yaml(user)
-        bad = [k for k in layers["user"] if k not in ("user", "memory", "models", "schedule", "projects")]
-        errors += [f"user file: {k} is not a user key" for k in bad]
+        errors += user_layer_errors(layers["user"], schema, defs)
     if project:
         layers["project"] = load_yaml(project)
         bad = [k for k in layers["project"] if k != "project"]
         errors += [f"project settings: {k} is not a project key" for k in bad]
     for name, data in layers.items():
-        validate(data, schema, defs, name, errors, layer=True)
+        if name != "user":  # checked above
+            validate(data, schema, defs, name, errors, layer=True)
     if errors:
         # Wrong types would break matching and merging; report what was found.
         return {"ok": False, "errors": errors, "warnings": [], "project_match": {},
@@ -571,15 +623,62 @@ def path_errors(s: dict) -> list[str]:
 SECRET_PATTERNS = [
     ("private key", re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----")),
     ("AWS access key", re.compile(r"\bAKIA[0-9A-Z]{16}\b")),
-    ("GitHub token", re.compile(r"\bgh[pousr]_[A-Za-z0-9]{30,}\b")),
+    ("GitHub token", re.compile(r"\b(gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{40,})\b")),
+    ("GitLab token", re.compile(r"\bglpat-[A-Za-z0-9_-]{20,}")),
+    ("Google API key", re.compile(r"\bAIza[0-9A-Za-z_-]{35}(?![0-9A-Za-z_-])")),
+    ("Anthropic or OpenAI key", re.compile(r"\bsk-(ant|proj)-[A-Za-z0-9_-]{20,}")),
+    ("API key (sk-)", re.compile(r"\bsk-(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{20,}")),
+    ("Stripe key", re.compile(r"\b[rs]k_(live|test)_[A-Za-z0-9]{20,}")),
+    ("npm token", re.compile(r"\bnpm_[A-Za-z0-9]{36}\b")),
+    ("Bearer token", re.compile(r"(?i)\bbearer\s+[A-Za-z0-9._~+/-]{20,}=*")),
     ("Slack token", re.compile(r"\bxox[abposr]-[A-Za-z0-9-]{10,}")),
     ("JWT", re.compile(r"\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{5,}")),
     ("credential in URL", re.compile(r"[a-z][a-z0-9+.-]*://[^/\s:@]+:[^@\s/]+@")),
     ("secret assignment", re.compile(r"(?i)\b\w*(password|passwd|pwd|secret|api[_-]?key|access[_-]?token|auth[_-]?token)\w*"
-                                     r"\s*[:=]\s*['\"]?(?!<|\$\{|\*{3}|x{3}|\.\.\.)[^\s'\"]{6,}")),
+                                     r"['\"]?\s*[:=]\s*['\"]?(?!<|\$\{|\*{3}|x{3}|\.\.\.)[^\s'\"]{6,}")),
+    # A bare token: or key: needs a value with a digit and a letter, 20+ characters.
+    ("token or key assignment", re.compile(r"(?i)\b(token|key|credentials?|bearer)['\"]?\s*[:=]\s*['\"]?"
+                                           r"(?!<|\$\{|\*{3}|x{3}|\.\.\.)(?=[^\s'\"]*\d)(?=[^\s'\"]*[A-Za-z])"
+                                           r"(?P<v>[^\s'\"]{20,})")),
     ("email address", re.compile(r"\b[A-Za-z0-9._%+-]+@(?!example\.(com|org|test)\b)[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")),
-    ("phone number", re.compile(r"(?<![\w.])\+?\d[\d -]{9,14}\d(?![\w.])")),
+    # Phone numbers are checked by phone_hit(): a pattern alone flags dates and long numbers.
 ]
+PHONE_CANDIDATE = re.compile(r"(?<![\w.])\+?\(?\d[\d ()-]{7,16}\d(?![\w.])")
+DATE_OR_TIME = re.compile(r"(?<!\d)\d{4}-\d{2}-\d{2}(?!\d)|(?<!\d)\d{1,2}:\d{2}(?::\d{2})?(?!\d)")
+
+
+def phone_hit(line: str) -> str | None:
+    """A phone number in line, or None. Dates and times are removed first (for this
+    check only). A candidate counts when it starts with `+`; or it has separators
+    (space, `-`, brackets) and at least 3 digit groups; or it is 10 or 11 digits
+    with no separators and starts with `0` (the national trunk-prefix form). A bare
+    digit run in any other form is not flagged: a known miss."""
+    for m in PHONE_CANDIDATE.finditer(DATE_OR_TIME.sub(" ", line)):
+        cand = m.group(0)
+        groups = re.findall(r"\d+", cand)
+        digits = sum(len(g) for g in groups)
+        if not 9 <= digits <= 15:
+            continue
+        if cand.startswith("+"):
+            return cand
+        if len(groups) >= 3 and re.search(r"[ ()-]", cand):
+            return cand
+        if len(groups) == 1 and digits in (10, 11) and cand.startswith("0"):
+            return cand
+    return None
+
+
+def looks_like_identifier(value: str) -> bool:
+    """A code name such as user_id_2024_primary_lookup: lowercase letters, digits and
+    `_` only, at least two `_`, and at least two parts of 3 or more letters. Tokens
+    with an underscore prefix (npm_, github_pat_, sk_live_) have their own patterns."""
+    if not re.fullmatch(r"[a-z0-9_]+", value) or value.count("_") < 2:
+        return False
+    return sum(1 for part in value.split("_") if re.fullmatch(r"[a-z]{3,}", part)) >= 2
+
+
+# A hit of these kinds is dropped when its value passes the check.
+SKIP_VALUE = {"token or key assignment": looks_like_identifier}
 
 
 def scan(files: list[str]) -> list[dict]:
@@ -589,12 +688,18 @@ def scan(files: list[str]) -> list[dict]:
         if not path.is_file():
             raise InputError(f"no such file: {path}")
         for n, line in enumerate(path.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
+            found = []
             for kind, pattern in SECRET_PATTERNS:
-                m = pattern.search(line)
+                skip = SKIP_VALUE.get(kind)
+                m = next((m for m in pattern.finditer(line) if not (skip and skip(m.group("v")))), None)
                 if m:
-                    shown = m.group(0)
-                    hits.append({"file": str(path), "line": n, "kind": kind,
-                                 "match": shown[:4] + "…" if len(shown) > 4 else "…"})
+                    found.append((kind, m.group(0)))
+            phone = phone_hit(line)
+            if phone:
+                found.append(("phone number", phone))
+            for kind, shown in found:
+                hits.append({"file": str(path), "line": n, "kind": kind,
+                             "match": shown[:4] + "…" if len(shown) > 4 else "…"})
     return hits
 
 
@@ -629,6 +734,17 @@ def _run(cmd: list[str], cwd: Path | None = None) -> tuple[int, str]:
         return r.returncode, (r.stdout or r.stderr).strip()
     except (OSError, ValueError, subprocess.TimeoutExpired) as e:
         return 127, str(e)
+
+
+def unreadable_rows(folder: Path) -> list[str]:
+    """Rows under a files-backend folder that files_tool.py cannot read."""
+    tool = ROOT / "core/backends/files_tool.py"
+    code, out = _run([sys.executable, str(tool), "check", str(folder)])
+    try:
+        found = json.loads(out).get("unreadable_rows", {})
+    except (ValueError, AttributeError):
+        return []
+    return [f"{f}: {why}" if not why.startswith(f) else why for f, why in found.items()]
 
 
 def doctor(user: str | None, project: str | None, cwd: Path) -> tuple[dict, bool]:
@@ -708,6 +824,11 @@ def doctor(user: str | None, project: str | None, cwd: Path) -> tuple[dict, bool
                 path, exists = Path(str(mem.get("path"))), False
             add(f"{which_mem} memory folder", "ok" if exists else "fail", str(path) if mem.get("path") else "path empty",
                 "" if exists else f"create the folder or fix memory.{which_mem}.path")
+            if exists:
+                bad = unreadable_rows(path)
+                if bad:
+                    add(f"{which_mem} memory rows", "warn", f"{len(bad)} row(s) cannot be read: " + "; ".join(bad[:5]),
+                        "open each file and save it as UTF-8, or check its permissions; queries skip these rows")
         elif mem.get("backend") == "notion":
             add(f"{which_mem} memory", "info", "notion: not checked here; the doctor skill checks it through the connector")
 
@@ -800,7 +921,13 @@ def main(argv: list[str]) -> int:
             opts, rest = parse_opts(args, {"--user", "--cwd"})
             if rest:
                 raise InputError(f"unexpected argument {rest[0]!r}")
-            projects = load_yaml(opts["--user"]).get("projects", {}) if opts.get("--user") else {}
+            projects = {}
+            if opts.get("--user"):
+                data = load_yaml(opts["--user"])
+                errors = user_layer_errors(data)
+                if errors:  # the same check config uses, so the two never disagree
+                    raise InputError("; ".join(errors))
+                projects = data.get("projects", {})
             result = which(projects, Path(opts.get("--cwd") or os.getcwd()))
             ok = bool(result["project"])
         elif cmd == "scan":

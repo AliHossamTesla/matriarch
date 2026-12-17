@@ -31,7 +31,7 @@ python3 ROOT/core/tools/matriarch.py doctor
 (add `--user <file>` or `--project <file>` if the settings live elsewhere). It
 checks Python, PyYAML, git, the GitHub CLI, the Claude Code version, the
 settings and their invariants, which `projects:` entry applies here, `files`
-memory folders and the repository state. Status `info` means "not checked
+memory folders (and rows in them that cannot be read) and the repository state. Status `info` means "not checked
 here": Notion memory is checked in §2. Keep its results for the report.
 
 In a chat app without code execution, skip to §2 and check the settings block
