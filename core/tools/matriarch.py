@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Deterministic checks for Matriarch. Agents run this instead of judging by hand.
 
-  matriarch.py gate <round.json> [--previous <earlier round.json>]... [--target FILE] [--user F] [--project F]
+  matriarch.py gate <round.json> (--project F | --no-project) [--previous <earlier round.json>]...
+                   [--target FILE] [--user F | --no-user]
       Compute the review gate (core/gate.md) for one round: the panel it must
       have (from the settings and the task's mode), INCOMPLETE, FAIL,
       PASS_WITH_WAIVERS, PASS_WITH_ACTIONS or PASS, and whether work may move on
@@ -13,7 +14,8 @@
   matriarch.py scan <file>...
       Look for secrets and personal data. Exit 1 on any hit.
 
-  matriarch.py export --to external|memory [--approved-by NAME] [--user F] [--project F] <file>...
+  matriarch.py export --to external|memory (--project F | --no-project) [--approved-by NAME]
+                     [--user F | --no-user] <file>...
       May these files go to another provider (external) or into memory, under
       project.confidentiality? Runs scan first. Exit 0 only when allowed.
 
@@ -27,6 +29,11 @@
       folder path first, then by the git remote of the repository you are in.
       Exit 1 when none or several match: ask the owner, never guess.
 
+  The user settings file is --user F, else $MATRIARCH_CONFIG, else
+  ~/.matriarch/config.yaml when it exists; --no-user uses the defaults only
+  (config, gate, export, which, doctor). gate and export need --project F (the
+  hub's Settings block as YAML; an empty file when it has none) or --no-project;
+  they print the settings they used ("settings": sha256 and layers).
   config, gate and export also take --project-name NAME or --cwd DIR to apply
   that project's personal settings.
 
@@ -89,6 +96,8 @@ def check_record(record) -> None:
     for flag in ADDED_PANELS:
         if flag in record and not isinstance(record[flag], bool):
             raise InputError(f"'{flag}' must be true or false")
+    if "settings_sha256" in record and not SHA256.match(str(record["settings_sha256"])):
+        raise InputError("'settings_sha256' must be a 64-character lowercase hex SHA-256 (matriarch.py config)")
     if not SHA256.match(str(record.get("target_sha256", ""))):
         raise InputError("'target_sha256' must be a 64-character lowercase hex SHA-256 (matriarch.py sha256 <file>)")
     if not isinstance(lenses, list) or not lenses or not all(isinstance(l, dict) and l.get("name") for l in lenses):
@@ -747,7 +756,7 @@ def unreadable_rows(folder: Path) -> list[str]:
     return [f"{f}: {why}" if not why.startswith(f) else why for f, why in found.items()]
 
 
-def doctor(user: str | None, project: str | None, cwd: Path) -> tuple[dict, bool]:
+def doctor(user: str | None, project: str | None, cwd: Path, no_user: bool = False) -> tuple[dict, bool]:
     """Local checks before using Matriarch. Memory checks need the connector and
     are done by the doctor skill."""
     checks: list[dict] = []
@@ -786,15 +795,20 @@ def doctor(user: str | None, project: str | None, cwd: Path) -> tuple[dict, bool
     add("codex", "ok" if code == 0 else "warn", out if code == 0 else "not found",
         "" if code == 0 else "optional: a second model for cross-model goldfish")
 
-    user_file = user or str(Path("~/.matriarch/config.yaml").expanduser())
-    if user and not Path(user_file).is_file():
-        add("user settings", "fail", f"{user_file} not found", "check the --user path")
+    explicit = user or os.environ.get("MATRIARCH_CONFIG")
+    user_file = explicit or str(Path("~/.matriarch/config.yaml").expanduser())
+    if no_user:
+        add("user settings", "info", "--no-user: defaults only")
         user_file = None
-    elif not Path(user_file).is_file():
+    elif explicit and not Path(user_file).is_file():
+        add("user settings", "fail", f"{user_file} not found",
+            "check the --user path" if user else "check $MATRIARCH_CONFIG")
+        user_file = None
+    elif not Path(user_file).is_file():  # the default file is optional
         add("user settings", "warn", f"{user_file} not found: defaults apply",
             "run setup, or create it with the settings dashboard")
         user_file = None
-    elif not os.access(user_file, os.R_OK):
+    elif user_file and not os.access(user_file, os.R_OK):
         add("user settings", "fail", f"{user_file} cannot be read", "check the file's permissions")
     else:
         add("user settings", "ok", user_file)
@@ -848,10 +862,13 @@ def doctor(user: str | None, project: str | None, cwd: Path) -> tuple[dict, bool
 
 # ---------------------------------------------------------------- main
 
-def parse_opts(args: list[str], names: set[str]) -> tuple[dict, list[str]]:
+def parse_opts(args: list[str], names: set[str], flags: frozenset = frozenset()) -> tuple[dict, list[str]]:
     opts, rest = {}, []
     while args:
-        if args[0] in names:
+        if args[0] in flags:
+            opts[args[0]] = True
+            args = args[1:]
+        elif args[0] in names:
             if len(args) < 2:
                 raise InputError(f"{args[0]} needs a value")
             if args[0] == "--previous":
@@ -867,12 +884,63 @@ def parse_opts(args: list[str], names: set[str]) -> tuple[dict, list[str]]:
     return opts, rest
 
 
+USER_FLAGS = frozenset({"--no-user"})
+PROJECT_FLAGS = frozenset({"--no-user", "--no-project"})
+
+
+def user_file(opts: dict) -> str | None:
+    """The user settings file: --user, then $MATRIARCH_CONFIG, then
+    ~/.matriarch/config.yaml when it exists, else none. --no-user: none."""
+    if opts.get("--no-user"):
+        if opts.get("--user"):
+            raise InputError("--user and --no-user cannot be used together")
+        return None
+    if opts.get("--user"):
+        return opts["--user"]
+    env = os.environ.get("MATRIARCH_CONFIG")
+    if env:
+        return env
+    home = Path("~/.matriarch/config.yaml").expanduser()
+    return str(home) if home.is_file() else None
+
+
+def project_file(opts: dict, cmd: str) -> str | None:
+    """gate and export need the project layer named on purpose."""
+    if opts.get("--project") and opts.get("--no-project"):
+        raise InputError("--project and --no-project cannot be used together")
+    if not opts.get("--project") and not opts.get("--no-project"):
+        raise InputError(f"{cmd} needs --project <hub settings as YAML> or --no-project")
+    return opts.get("--project")
+
+
+def shown_path(path: str) -> str:
+    """A path for output, with the home folder shown as ~."""
+    home = str(Path.home())
+    full = str(Path(path).expanduser().resolve())
+    if home not in ("", "/") and (full == home or full.startswith(home + os.sep)):
+        return "~" + full[len(home):]
+    return full
+
+
+def settings_used(result: dict, user: str | None, project: str | None) -> dict:
+    """Which settings a result used: the SHA-256 of the effective settings and its layers."""
+    layers = ["defaults"]
+    if user:
+        layers.append("user:" + shown_path(user))
+    match = result.get("project_match") or {}
+    if match.get("project"):
+        layers.append(f"projects.{match['project']} ({match.get('how', '').split(' ', 1)[0]})")
+    if project:
+        layers.append("project:" + Path(project).name)
+    return {"sha256": result["sha256"], "layers": layers}
+
+
 def effective_settings(user: str | None, project: str | None, name: str | None = None,
-                       cwd: str | None = None) -> dict:
+                       cwd: str | None = None) -> tuple[dict, dict]:
     result, ok = config(user, project, name, cwd)
     if not ok:
         raise InputError("settings are invalid: " + "; ".join(result["errors"]))
-    return result["effective"]
+    return result["effective"], settings_used(result, user, project)
 
 
 def read_json(path: str):
@@ -883,11 +951,12 @@ def main(argv: list[str]) -> int:
     cmd, args = (argv[1], argv[2:]) if len(argv) > 1 else ("", [])
     try:
         if cmd == "gate":
-            opts, rest = parse_opts(args, {"--user", "--project", "--previous", "--project-name", "--cwd", "--target"})
+            opts, rest = parse_opts(args, {"--user", "--project", "--previous", "--project-name", "--cwd", "--target"},
+                                    PROJECT_FLAGS)
             if len(rest) != 1:
                 raise InputError("gate takes one round record")
-            settings = effective_settings(opts.get("--user"), opts.get("--project"),
-                                          opts.get("--project-name"), opts.get("--cwd"))
+            user, project = user_file(opts), project_file(opts, "gate")
+            settings, used = effective_settings(user, project, opts.get("--project-name"), opts.get("--cwd"))
             current = read_json(rest[0])
             previous = [read_json(f) for f in opts.get("--previous", [])]
             check_record(current)
@@ -902,28 +971,34 @@ def main(argv: list[str]) -> int:
                     raise InputError(f"--target {opts['--target']} has SHA-256 {actual}, but the round record says "
                                      f"{current['target_sha256']}: the record is not about this file")
                 series["target"] = "checked"
+            if "settings_sha256" in current and current["settings_sha256"] != used["sha256"]:
+                raise InputError(f"the round record was written with settings {current['settings_sha256']}, but "
+                                 f"these settings are {used['sha256']}: use the same --user, --project and project")
             result = gate(current, settings)
             result.update(move_on(current, previous, settings))
             result["series"] = series
+            result["settings"] = used
             ok = result["move_on"]
         elif cmd == "config":
-            opts, rest = parse_opts(args, {"--user", "--project", "--project-name", "--cwd"})
+            opts, rest = parse_opts(args, {"--user", "--project", "--project-name", "--cwd"}, USER_FLAGS)
             if rest:
                 raise InputError(f"unexpected argument {rest[0]!r}")
-            result, ok = config(opts.get("--user"), opts.get("--project"),
+            result, ok = config(user_file(opts), opts.get("--project"),
                                 opts.get("--project-name"), opts.get("--cwd"))
         elif cmd == "doctor":
-            opts, rest = parse_opts(args, {"--user", "--project", "--cwd"})
+            opts, rest = parse_opts(args, {"--user", "--project", "--cwd"}, USER_FLAGS)
             if rest:
                 raise InputError(f"unexpected argument {rest[0]!r}")
-            result, ok = doctor(opts.get("--user"), opts.get("--project"), Path(opts.get("--cwd") or os.getcwd()))
+            result, ok = doctor(opts.get("--user"), opts.get("--project"), Path(opts.get("--cwd") or os.getcwd()),
+                                no_user=bool(opts.get("--no-user")))
         elif cmd == "which":
-            opts, rest = parse_opts(args, {"--user", "--cwd"})
+            opts, rest = parse_opts(args, {"--user", "--cwd"}, USER_FLAGS)
             if rest:
                 raise InputError(f"unexpected argument {rest[0]!r}")
             projects = {}
-            if opts.get("--user"):
-                data = load_yaml(opts["--user"])
+            user = user_file(opts)
+            if user:
+                data = load_yaml(user)
                 errors = user_layer_errors(data)
                 if errors:  # the same check config uses, so the two never disagree
                     raise InputError("; ".join(errors))
@@ -936,12 +1011,14 @@ def main(argv: list[str]) -> int:
             hits = scan(args)
             result, ok = {"clean": not hits, "hits": hits}, not hits
         elif cmd == "export":
-            opts, rest = parse_opts(args, {"--to", "--approved-by", "--user", "--project", "--project-name", "--cwd"})
+            opts, rest = parse_opts(args, {"--to", "--approved-by", "--user", "--project", "--project-name", "--cwd"},
+                                    PROJECT_FLAGS)
             if not rest or "--to" not in opts:
-                raise InputError("export --to external|memory [--approved-by NAME] <files>")
-            settings = effective_settings(opts.get("--user"), opts.get("--project"),
-                                          opts.get("--project-name"), opts.get("--cwd"))
+                raise InputError("export --to external|memory (--project F | --no-project) [--approved-by NAME] <files>")
+            user, project = user_file(opts), project_file(opts, "export")
+            settings, used = effective_settings(user, project, opts.get("--project-name"), opts.get("--cwd"))
             result, ok = export_check(opts["--to"], rest, opts.get("--approved-by"), settings)
+            result["settings"] = used
         elif cmd == "sha256" and len(args) == 1:
             result, ok = {"sha256": hashlib.sha256(Path(args[0]).read_bytes()).hexdigest()}, True
         else:

@@ -4,6 +4,27 @@ Every change to `main` adds an entry here and raises the version in
 `plugin.json` and `pyproject.toml` (see `CONTRIBUTING.md`). Installed copies
 update when the version changes.
 
+## 0.6.0 (2026-12-17)
+
+### Changed
+
+- `gate` and `export` need `--project <hub settings as YAML>` or
+  `--no-project`; without either they stop with exit 2. Before, leaving out
+  `--project` silently used the defaults, so a hub with
+  `external_review: deny` or an extra lens was not applied. The docs and skills
+  that call them are updated, and a test checks every documented call.
+
+### Fixed
+
+- `config`, `gate`, `export`, `which` and `doctor` find the user settings the
+  same way: `--user F`, else `$MATRIARCH_CONFIG`, else
+  `~/.matriarch/config.yaml` when it exists. `--no-user` uses the defaults
+  only. Before, only `doctor` read the default file.
+- `gate` and `export` print the settings they used: `"settings": {"sha256",
+  "layers"}`, with the home folder shown as `~` and the project file by name.
+  A round record may hold `settings_sha256`; `gate` refuses it when the
+  settings differ (#30).
+
 ## 0.5.0 (2026-12-17)
 
 - `gate` checks that the rounds passed together are one series: every

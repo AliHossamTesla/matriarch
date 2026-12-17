@@ -355,8 +355,17 @@ SHA_B = "b" * 64
 SUBTASK_PANEL = ["spec-compliance", "code-quality", "business", "test-evidence"]
 
 
-def _tool(*args):
-    r = subprocess.run([sys.executable, str(TOOL), *args], capture_output=True, text=True)
+# The tool reads ~/.matriarch/config.yaml and $MATRIARCH_CONFIG by default: keep the
+# tests away from the real ones.
+import os as _os  # noqa: E402
+import tempfile as _tempfile  # noqa: E402
+
+TEST_HOME = Path(_tempfile.mkdtemp(prefix="matriarch-home-"))
+TEST_ENV = {k: v for k, v in _os.environ.items() if k != "MATRIARCH_CONFIG"} | {"HOME": str(TEST_HOME)}
+
+
+def _tool(*args, env=None):
+    r = subprocess.run([sys.executable, str(TOOL), *args], capture_output=True, text=True, env=env or TEST_ENV)
     return r.returncode, json.loads(r.stdout)
 
 
@@ -371,6 +380,8 @@ def _gate(tmp_path, record, *previous, extra_args=()):
     f = tmp_path / "round.json"
     f.write_text(json.dumps(record))
     args = ["gate", str(f), *extra_args]
+    if "--project" not in extra_args and "--no-project" not in extra_args:
+        args.append("--no-project")
     for i, rec in enumerate(previous):
         pf = tmp_path / f"prev{i}.json"
         pf.write_text(json.dumps(rec))
@@ -468,7 +479,7 @@ def _spec(n=None, **extra):
 
 
 def _gate_files(tmp_path, current, *previous, extra=()):
-    args = ["gate", str(current), *extra]
+    args = ["gate", str(current), "--no-project", *extra]
     for p in previous:
         args += ["--previous", str(p)]
     return _tool(*args)
@@ -719,6 +730,73 @@ def test_which_picks_the_project_by_folder_then_remote(tmp_path):
     assert out["effective"]["memory"]["central"]["backend"] == "files"
     code, out = _tool("config", "--user", str(user), "--cwd", str(side))
     assert out["effective"]["memory"]["central"]["backend"] == "notion"
+
+
+def _home_env(tmp_path, user_text=None):
+    home = tmp_path / "home"
+    (home / ".matriarch").mkdir(parents=True)
+    if user_text is not None:
+        (home / ".matriarch" / "config.yaml").write_text(user_text)
+    return {k: v for k, v in TEST_ENV.items()} | {"HOME": str(home)}
+
+
+def test_which_reads_the_default_user_file(tmp_path):
+    work = tmp_path / "work"
+    work.mkdir()
+    env = _home_env(tmp_path, f"projects:\n  W:\n    match: {{path: ['{work}']}}\n")
+    code, out = _tool("which", "--cwd", str(work), env=env)
+    assert code == 0 and out["project"] == "W"
+    code, out = _tool("which", "--no-user", "--cwd", str(work), env=env)
+    assert code == 1 and out["project"] is None
+    other = tmp_path / "other.yaml"
+    other.write_text(f"projects:\n  O:\n    match: {{path: ['{work}']}}\n")
+    code, out = _tool("which", "--cwd", str(work), env=env | {"MATRIARCH_CONFIG": str(other)})
+    assert code == 0 and out["project"] == "O"
+
+
+def test_export_needs_the_project_layer(tmp_path):
+    f = tmp_path / "clean.md"
+    f.write_text("nothing secret\n")
+    hub = tmp_path / "hub.yaml"
+    hub.write_text("project:\n  confidentiality:\n    external_review: deny\n")
+    code, out = _tool("export", "--to", "external", str(f))
+    assert code == 2 and "--project" in out["error"]
+    code, out = _tool("export", "--to", "external", "--project", str(hub), str(f))
+    assert code == 1 and any("deny" in r for r in out["reasons"])
+    assert out["settings"]["layers"] == ["defaults", "project:hub.yaml"]
+
+
+def test_gate_needs_the_project_layer_and_says_what_it_used(tmp_path):
+    rec = tmp_path / "round.json"
+    rec.write_text(json.dumps(_record()))
+    code, out = _tool("gate", str(rec))
+    assert code == 2 and "gate needs --project" in out["error"]
+    env = _home_env(tmp_path, "user: {language: en}\n")
+    code, out = _tool("gate", str(rec), "--no-project", env=env)
+    assert code == 0 and out["settings"]["layers"] == ["defaults", "user:~/.matriarch/config.yaml"]
+    assert len(out["settings"]["sha256"]) == 64
+    assert str(tmp_path / "home") not in json.dumps(out)
+
+
+def test_gate_refuses_a_record_written_with_other_settings(tmp_path):
+    code, out = _gate(tmp_path, _record())
+    good = out["settings"]["sha256"]
+    code, out = _gate(tmp_path, _record(settings_sha256=good))
+    assert code == 0
+    code, out = _gate(tmp_path, _record(settings_sha256="b" * 64))
+    assert code == 2 and "settings" in out["error"]
+
+
+def test_docs_call_gate_and_export_with_a_project_layer():
+    """Every documented gate or export call names --project or --no-project."""
+    bad = []
+    for path in [*(ROOT / "core").rglob("*.md"), *(ROOT / "skills").rglob("SKILL.md")]:
+        text = path.read_text()
+        for m in re.finditer(r"matriarch\.py (gate|export)\b", text):
+            call = re.split(r"```|\n\n|`", text[m.start():m.start() + 400], maxsplit=1)[0]
+            if "--project" not in call and "--no-project" not in call:
+                bad.append(f"{path.relative_to(ROOT)}: {call[:80]!r}")
+    assert not bad, bad
 
 
 def test_which_and_config_agree_on_a_string_match_path(tmp_path):

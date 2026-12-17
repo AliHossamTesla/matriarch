@@ -73,13 +73,14 @@ own reading:
 ```
 python3 ROOT/core/tools/matriarch.py gate <round-3.json> \
     --previous <round-1.json> --previous <round-2.json> --target <diff.patch> \
-    --user ~/.matriarch/config.yaml --project <hub settings saved as YAML>
+    --project <hub settings saved as YAML>
 ```
 
 ```json
 {
   "point": "subtask",
   "round": 3,
+  "settings_sha256": "<optional: matriarch.py config's sha256 for these settings>",
   "mode": "standard",
   "sensitive": false,
   "port": false,
@@ -114,6 +115,12 @@ spec saved locally): the tool recomputes its SHA-256 and refuses a record that
 does not match. When the target is a Notion page, export it to a file first
 (the file whose SHA-256 went into the record) and pass that. The output's
 `series` says what was checked.
+
+`--project` is required: save the hub's Settings block as YAML (an empty file
+when the hub has none) and pass it, or pass `--no-project` on purpose. The user
+file is found as in `settings.md` §2. The output's `settings` gives the SHA-256
+of the settings used and their layers. A record with `settings_sha256` is
+refused when the settings differ from the ones it was written with.
 
 In a chat app without code execution, apply §3 and §4 by hand and keep the
 records the same way, so the next session with code can check them.
