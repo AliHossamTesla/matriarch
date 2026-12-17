@@ -4,6 +4,13 @@ Every change to `main` adds an entry here and raises the version in
 `plugin.json` and `pyproject.toml` (see `CONTRIBUTING.md`). Installed copies
 update when the version changes.
 
+## 0.4.8 (2026-12-17)
+
+- The status lines in `README.md` and `docs/design.md` now say v0.4 (they
+  still said v0.2). A test checks that they name the minor version in
+  `plugin.json`, and `AGENTS.md` rule 8 says to update them on a minor or
+  major bump (#32).
+
 ## 0.4.0 (2026-12-03)
 
 - New lens `parity`: for a port of existing code to another framework,
