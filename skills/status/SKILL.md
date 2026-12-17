@@ -51,6 +51,9 @@ one question.
 - **Share** a personal row with the team (`memory.md` §4b): show it, ask which
   central row it becomes (decision, question, task or Library), create it with
   its ID, and mark the personal row Shared. Only on the owner's word.
+- **Hours on a task:** the Tasks `Hours` rollup; where there is none (`files`,
+  or a hub noted `Rollups: computed by the skill`), sum `Hours` of the Effort
+  rows whose `Task` is that task, corrections included. Never store the sum.
 - **Close a stale session row** only when the owner confirms what happened; write
   `Stopped` and the reason.
 
@@ -68,6 +71,7 @@ for that session (`ROOT/core/models.md` §2):
 | Think something through, no task | `matriarch:discuss <topic>` |
 | Review someone's PR or document | `matriarch:review <PR or link>` |
 | Clean memory and check drift | `matriarch:tidy` |
+| Report what I did and my hours | `matriarch:standup` |
 
 ## 4. Keep the hub current
 

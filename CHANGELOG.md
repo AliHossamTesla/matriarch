@@ -4,6 +4,28 @@ Every change to `main` adds an entry here and raises the version in
 `plugin.json` and `pyproject.toml` (see `CONTRIBUTING.md`). Installed copies
 update when the version changes.
 
+## 0.7.0 (2026-12-17)
+
+### Added
+
+- `matriarch:standup`: what I did since the last standup, with estimated
+  hours. It reads closed Work log rows, finished tasks, decisions and commits
+  since the last Standups row, groups them, and estimates hours from measured
+  session time (`Started`/`Ended`) with a confidence of High, Medium or Low. It
+  asks at most three questions about Low items, shows one table, and writes
+  only after approval: a Standups row plus one Effort row per item, linked to
+  the Work log rows it counted so they are never counted twice (#21).
+- Two new databases, Standups and Effort (seven in all). Work log rows gain
+  `Started` and `Ended` date-times, and Tasks gain an `Hours` rollup (summed on
+  read where the backend has no rollups).
+- Settings: `user.name`, `user.git_authors` and `models.sessions.standup`.
+- The files backend documents UTC date-times: a date-only upper bound such as
+  `Started<=2026-12-17` excludes that day's timestamps; use
+  `Started<=2026-12-17T23:59Z` to include them. A test checks this.
+
+Upgrade: existing hubs run `matriarch:setup` → "Add missing databases", then
+set `user.name`. `matriarch:doctor` warns until both are done.
+
 ## 0.6.0 (2026-12-17)
 
 ### Changed

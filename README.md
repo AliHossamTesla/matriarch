@@ -10,7 +10,7 @@ Matriarch is a plugin for AI coding and chat assistants. It builds on Google's
 check the result. Matriarch adds what EGM does not have: **a project memory that
 outlives every chat**, and **review gates that code can check**.
 
-> **Status: v0.6, pre-beta.** The method ran by hand on real projects before
+> **Status: v0.7, pre-beta.** The method ran by hand on real projects before
 > this plugin existed; the plugin itself has not yet been run end to end on a
 > real project. See [Guarantees and limits](#guarantees-and-limits).
 
@@ -63,6 +63,7 @@ continue: `PASS`, `PASS_WITH_ACTIONS`, `PASS_WITH_WAIVERS`, `FAIL` or
 | `matriarch:discuss <topic>` | think something through; switch to a structured decision when needed |
 | `matriarch:review <PR or doc>` | review a teammate's work; post and merge only on your word |
 | `matriarch:tidy` | clean the memory and check that docs, code and decisions agree; `tidy scheduled` runs weekly |
+| `matriarch:standup` | what you did since your last standup, with estimated hours per item; written after you approve |
 | `matriarch:goldfish <packet>` | in a fresh chat: be the goldfish for one review packet |
 
 In claude.ai, where skills have no namespace, they are named `matriarch-plan`,
@@ -149,8 +150,8 @@ After that, every project runs the same loop: `status` in the morning, `plan` an
 ## Memory
 
 - **Central memory**, one per project, shared by the team: the hub (rules,
-  people, environment, settings, where we are) and five databases: Decisions,
-  Open questions, Tasks, Work log, Library.
+  people, environment, settings, where we are) and seven databases: Decisions,
+  Open questions, Tasks, Work log, Library, Standups, Effort.
 - **Personal memory**, one per person: notes, study, drafts not yet shared.
   Nobody else reads it; a draft reaches the team only when you share it.
 - **Backends:** Notion (default for both) or plain Markdown `files` (offline,
