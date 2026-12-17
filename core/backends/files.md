@@ -37,7 +37,10 @@ Registry row for a files project: `Hub` = `<project-slug>/hub.md`;
 
 ## Row format
 
-One file per row.
+One file per row. A file whose name starts with `.` is never a row: queries
+skip it, and the next-free-ID step ignores it. `files_tool.py` writes each change
+to a `.tmp-*.md` file next to the row and then renames it over the row, so a
+crash can leave a `.tmp-*.md` file behind; `tidy` lists those for the owner.
 
 - **One-line properties** (title, ID, Status, Area, dates, people, Ref, links)
   go in front matter, one `key: value` per line, with the property names of
@@ -86,6 +89,11 @@ is `{"error": …}` with exit code 1.
 | `update_row` | `set <file> Key=Value …` for one-line properties; `section <file> <Name> <textfile>` for multi-line ones |
 | `child_page` | write `<parent without .md>/<title>.md` |
 | `edit_page` | `section <file> <Name> <textfile>` (for example the hub's `Where we are`) |
+| `tidy` check | `check <central>` lists leftover `.tmp-*.md` files older than one hour; it never deletes them |
+
+Two sessions running `set` or `section` on the same row at the same time can
+still lose one of the updates: the tool reads, changes and writes the row with
+no lock. This is the "one writer per task" limit (`docs/roadmap.md`).
 
 ## Sharing the central memory between people
 

@@ -52,6 +52,11 @@ list:
    Superseded row.
 6. **Noise:** Work log rows older than `project.tidy.archive_after_days` days,
    grouped by week.
+7. **Files backend only:** run `files_tool.py check <memory.central.path>` (and
+   on `memory.personal.path`) and list what it reports. Leftover `.tmp-*.md`
+   files older than one hour come from a write that stopped halfway; offer to
+   delete them with the owner. Never delete them on your own, also not in a
+   scheduled run.
 
 ## 3. Drift checks (when a repository is available)
 
