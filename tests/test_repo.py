@@ -431,9 +431,9 @@ def test_port_panel_reaches_the_spec_and_database_does_not(tmp_path):
 
 def test_port_is_set_once_per_task(tmp_path):
     parity = [{"name": "parity", "status": "completed"}]
-    code, out = _gate(tmp_path, _record(parity, port=True), _record(port=False))
+    code, out = _gate(tmp_path, _record(parity, port=True, round=2), _record(port=False, round=1))
     assert code == 2 and "once per task" in out["error"]
-    code, out = _gate(tmp_path, _record(parity, port=True), _record(parity, port=True))
+    code, out = _gate(tmp_path, _record(parity, port=True, round=2), _record(parity, port=True, round=1))
     assert code == 0 and out["gate"] == "PASS"
 
 
@@ -445,15 +445,92 @@ def test_gate_uses_mode_panels(tmp_path):
 
 
 def test_streak_counts_rounds_on_the_same_version(tmp_path):
-    spec = lambda sha: {"point": "spec", "target_sha256": sha, "findings": [],
+    spec = lambda sha, n=1: {"point": "spec", "target_sha256": sha, "findings": [], "round": n,
                         "lenses": [{"name": n, "status": "completed"} for n in
                                    ["comprehension", "zoom-out", "business", "decision-fit", "design-critic", "implementation-readiness"]]}
     code, out = _gate(tmp_path, spec(SHA_A))
     assert out["streak"] == 1 and out["needed"] == 2 and not out["move_on"] and code == 1
-    code, out = _gate(tmp_path, spec(SHA_A), spec(SHA_A))
+    code, out = _gate(tmp_path, spec(SHA_A, 2), spec(SHA_A, 1))
     assert out["streak"] == 2 and out["move_on"] and code == 0
-    code, out = _gate(tmp_path, spec(SHA_B), spec(SHA_A))
+    code, out = _gate(tmp_path, spec(SHA_B, 2), spec(SHA_A, 1))
     assert out["streak"] == 1 and not out["move_on"]
+
+
+SPEC_PANEL = ["comprehension", "zoom-out", "business", "decision-fit", "design-critic", "implementation-readiness"]
+
+
+def _spec(n=None, **extra):
+    rec = {"point": "spec", "target_sha256": SHA_A, "findings": [],
+           "lenses": [{"name": l, "status": "completed"} for l in SPEC_PANEL], **extra}
+    if n is not None:
+        rec["round"] = n
+    return rec
+
+
+def _gate_files(tmp_path, current, *previous, extra=()):
+    args = ["gate", str(current), *extra]
+    for p in previous:
+        args += ["--previous", str(p)]
+    return _tool(*args)
+
+
+def _save(tmp_path, name, rec):
+    f = tmp_path / name
+    f.write_text(json.dumps(rec))
+    return f
+
+
+def test_gate_refuses_the_same_file_twice(tmp_path):
+    r = _save(tmp_path, "r.json", _spec(1))
+    code, out = _gate_files(tmp_path, r, r, r)
+    assert code == 2 and "passed twice" in out["error"]
+
+
+@pytest.mark.parametrize("field, value", [("point", "idea"), ("mode", "quick"), ("sensitive", True), ("database", True)])
+def test_gate_refuses_a_series_with_other_inputs(tmp_path, field, value):
+    code, out = _gate(tmp_path, _spec(2), _spec(1, **{field: value}))
+    assert code == 2 and f"same {field}" in out["error"], out
+
+
+def test_gate_applies_defaults_when_comparing_a_series(tmp_path):
+    code, out = _gate(tmp_path, _spec(2, mode="standard"), _spec(1))
+    assert code == 0 and out["streak"] == 2
+
+
+@pytest.mark.parametrize("current, previous", [(None, [None]), (2, [None]), (None, [1])])
+def test_gate_series_needs_round_numbers(tmp_path, current, previous):
+    code, out = _gate(tmp_path, _spec(current), *[_spec(n) for n in previous])
+    assert code == 2 and "need 'round'" in out["error"]
+
+
+def test_gate_single_round_needs_no_number(tmp_path):
+    code, out = _gate(tmp_path, _spec())
+    assert code == 1 and out["streak"] == 1 and out["series"]["target"] == "not given"
+
+
+def test_gate_series_must_be_consecutive(tmp_path):
+    code, out = _gate(tmp_path, _spec(3), _spec(1))
+    assert code == 2 and "round 2 is missing between 1 and 3" in out["error"]
+    code, out = _gate(tmp_path, _spec(1), _spec(2))
+    assert code == 2 and "in order" in out["error"]
+
+
+def test_gate_accepts_identical_records_as_two_rounds(tmp_path):
+    code, out = _gate(tmp_path, _spec(2), _spec(1))
+    assert code == 0 and out["streak"] == 2 and out["move_on"]
+    assert out["series"]["rounds"] == [1, 2] and "round" in out["series"]["checked"]
+
+
+def test_gate_target_check(tmp_path):
+    import hashlib  # noqa: PLC0415
+    target = tmp_path / "spec.md"
+    target.write_text("the spec\n")
+    rec = _spec(target_sha256=hashlib.sha256(target.read_bytes()).hexdigest())
+    code, out = _gate(tmp_path, rec, extra_args=("--target", str(target)))
+    assert out["series"]["target"] == "checked"
+    target.write_text("changed\n")
+    code, out = _gate(tmp_path, rec, extra_args=("--target", str(target)))
+    assert code == 2 and "not about this file" in out["error"]
 
 
 def test_fixed_round_is_not_clean(tmp_path):

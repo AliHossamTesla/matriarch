@@ -44,7 +44,9 @@ touched and the task's Tasks row (spec, locked tests line).
    every round), each lens with the diff, the changed files in full,
    `AGENTS.md`, the spec and the locked tests list. Rounds until
    `ROOT/core/gate.md` §4 allows moving on (kind `code`), each on the current
-   head.
+   head. Write `round` (1, 2, … for this review point) on every round record
+   and pass the earlier rounds and `--target diff.patch` to the gate
+   (`gate.md` §5).
 5. **Filter what you show**, not what you record. Every finding still gets a
    resolution in the round record (`ROOT/core/resolve.md`): one you can disprove
    (unchanged line, caught by the build, explained in the spec) is `contested`

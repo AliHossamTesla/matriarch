@@ -10,7 +10,7 @@ Matriarch is a plugin for AI coding and chat assistants. It builds on Google's
 check the result. Matriarch adds what EGM does not have: **a project memory that
 outlives every chat**, and **review gates that code can check**.
 
-> **Status: v0.4, pre-beta.** The method ran by hand on real projects before
+> **Status: v0.5, pre-beta.** The method ran by hand on real projects before
 > this plugin existed; the plugin itself has not yet been run end to end on a
 > real project. See [Guarantees and limits](#guarantees-and-limits).
 
@@ -209,6 +209,11 @@ Enforced with code where code runs (Claude Code, Codex):
 - read-only reviewer agents in Claude Code: no write tools, no MCP, no
   `CLAUDE.md`;
 - merges bound to the reviewed commit (GitHub's merge `sha` guard).
+
+Round records are written by the agent. The gate checks that a series of rounds
+belongs together (same review point and flags, numbered rounds with none left
+out, the reviewed file's SHA-256 with `--target`), which stops mistakes, not
+an agent that makes up records.
 
 Instructions the model follows, not guarantees:
 

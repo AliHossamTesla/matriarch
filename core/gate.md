@@ -71,14 +71,15 @@ tool with the earlier rounds of the same review point; use its result, not your
 own reading:
 
 ```
-python3 ROOT/core/tools/matriarch.py gate <round.json> \
-    --previous <round-1.json> --previous <round-2.json> \
+python3 ROOT/core/tools/matriarch.py gate <round-3.json> \
+    --previous <round-1.json> --previous <round-2.json> --target <diff.patch> \
     --user ~/.matriarch/config.yaml --project <hub settings saved as YAML>
 ```
 
 ```json
 {
   "point": "subtask",
+  "round": 3,
   "mode": "standard",
   "sensitive": false,
   "port": false,
@@ -95,8 +96,24 @@ python3 ROOT/core/tools/matriarch.py gate <round.json> \
 ```
 
 It returns the panel the round needed, the gate result, the clean streak and
-`move_on`; it exits 0 only when work may move on. A round whose `port` differs
-from the earlier rounds is refused: `port` is set once per task.
+`move_on`; it exits 0 only when work may move on.
+
+The rounds passed together are one series, and the tool refuses (exit 2) a
+series that breaks these rules:
+
+- Every round has the same `point`, `mode`, `sensitive`, `port` and `database`
+  (`port` is set once per task).
+- `round` is the round number for this review point, counting from 1. Write it
+  on every record; it is required when `--previous` is given. Pass every
+  earlier round of this review point, oldest first, and the current one as the
+  main argument: the numbers must run without a gap.
+- The same file is never passed twice.
+
+Pass `--target` whenever the target is a local file or diff (`diff.patch`, a
+spec saved locally): the tool recomputes its SHA-256 and refuses a record that
+does not match. When the target is a Notion page, export it to a file first
+(the file whose SHA-256 went into the record) and pass that. The output's
+`series` says what was checked.
 
 In a chat app without code execution, apply §3 and §4 by hand and keep the
 records the same way, so the next session with code can check them.

@@ -4,6 +4,18 @@ Every change to `main` adds an entry here and raises the version in
 `plugin.json` and `pyproject.toml` (see `CONTRIBUTING.md`). Installed copies
 update when the version changes.
 
+## 0.5.0 (2026-12-17)
+
+- `gate` checks that the rounds passed together are one series: every
+  `--previous` record must have the same `point`, `mode`, `sensitive`, `port`
+  and `database` as the current one; each record needs `round` (1, 2, ...)
+  when `--previous` is given, and the numbers must run without a gap, oldest
+  first; the same file passed twice is refused. Before, one clean round passed
+  three times, or rounds of another review point or mode, could make a clean
+  streak. New `--target FILE` recomputes the reviewed file's SHA-256 and
+  refuses a record that does not match. The output has a `series` block.
+  `core/gate.md` §5 and the review skill write `round` on every record (#23).
+
 ## 0.4.9 (2026-12-17)
 
 - Files backend: one row that cannot be read (not UTF-8, no permission) no
