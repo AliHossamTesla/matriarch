@@ -529,8 +529,31 @@ SECRET_PATTERNS = [
     ("secret assignment", re.compile(r"(?i)\b\w*(password|passwd|pwd|secret|api[_-]?key|access[_-]?token|auth[_-]?token)\w*"
                                      r"\s*[:=]\s*['\"]?(?!<|\$\{|\*{3}|x{3}|\.\.\.)[^\s'\"]{6,}")),
     ("email address", re.compile(r"\b[A-Za-z0-9._%+-]+@(?!example\.(com|org|test)\b)[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")),
-    ("phone number", re.compile(r"(?<![\w.])\+?\d[\d -]{9,14}\d(?![\w.])")),
+    # Phone numbers are checked by phone_hit(): a pattern alone flags dates and long numbers.
 ]
+PHONE_CANDIDATE = re.compile(r"(?<![\w.])\+?\(?\d[\d ()-]{7,16}\d(?![\w.])")
+DATE_OR_TIME = re.compile(r"(?<!\d)\d{4}-\d{2}-\d{2}(?!\d)|(?<!\d)\d{1,2}:\d{2}(?::\d{2})?(?!\d)")
+
+
+def phone_hit(line: str) -> str | None:
+    """A phone number in line, or None. Dates and times are removed first (for this
+    check only). A candidate counts when it starts with `+`; or it has separators
+    (space, `-`, brackets) and at least 3 digit groups; or it is 10 or 11 digits
+    with no separators and starts with `0` (the national trunk-prefix form). A bare
+    digit run in any other form is not flagged: a known miss."""
+    for m in PHONE_CANDIDATE.finditer(DATE_OR_TIME.sub(" ", line)):
+        cand = m.group(0)
+        groups = re.findall(r"\d+", cand)
+        digits = sum(len(g) for g in groups)
+        if not 9 <= digits <= 15:
+            continue
+        if cand.startswith("+"):
+            return cand
+        if len(groups) >= 3 and re.search(r"[ ()-]", cand):
+            return cand
+        if len(groups) == 1 and digits in (10, 11) and cand.startswith("0"):
+            return cand
+    return None
 
 
 def scan(files: list[str]) -> list[dict]:
@@ -540,12 +563,14 @@ def scan(files: list[str]) -> list[dict]:
         if not path.is_file():
             raise InputError(f"no such file: {path}")
         for n, line in enumerate(path.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
-            for kind, pattern in SECRET_PATTERNS:
-                m = pattern.search(line)
-                if m:
-                    shown = m.group(0)
-                    hits.append({"file": str(path), "line": n, "kind": kind,
-                                 "match": shown[:4] + "…" if len(shown) > 4 else "…"})
+            found = [(kind, m.group(0)) for kind, pattern in SECRET_PATTERNS
+                     for m in [pattern.search(line)] if m]
+            phone = phone_hit(line)
+            if phone:
+                found.append(("phone number", phone))
+            for kind, shown in found:
+                hits.append({"file": str(path), "line": n, "kind": kind,
+                             "match": shown[:4] + "…" if len(shown) > 4 else "…"})
     return hits
 
 

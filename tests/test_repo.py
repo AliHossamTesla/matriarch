@@ -303,6 +303,27 @@ def test_scan_and_export(tmp_path):
     assert _tool("export", "--to", "external", "--approved-by", "owner", "--project", str(proj), str(dirty))[0] == 1
 
 
+@pytest.mark.parametrize("line, flagged", [
+    ("Date: 2026-12-17 10:00:00", False),
+    ("order total 1234567890123", False),
+    ("range 2026-01-01 - 2026-12-31", False),
+    ("at 2026-12-17T10:00:00Z", False),
+    ("years 2026-2027", False),
+    ("call +20 100 123 4567", True),
+    ("call +1-415-555-0100", True),
+    ("call (415) 555-0100", True),
+    ("call 01012345678", True),
+    ("call 010 1234 5678", True),
+    ("2026-12-17 call +20 100 123 4567", True),
+])
+def test_scan_phone_numbers(tmp_path, line, flagged):
+    f = tmp_path / "s.txt"
+    f.write_text(line + "\n")
+    code, out = _tool("scan", str(f))
+    kinds = {h["kind"] for h in out["hits"]}
+    assert ("phone number" in kinds) == flagged, out
+
+
 def test_config_rejects_overlapping_memory_paths(tmp_path):
     central = tmp_path / "central"
     (central / "me").mkdir(parents=True)

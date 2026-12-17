@@ -4,6 +4,15 @@ Every change to `main` adds an entry here and raises the version in
 `plugin.json` and `pyproject.toml` (see `CONTRIBUTING.md`). Installed copies
 update when the version changes.
 
+## 0.4.3 (2026-12-17)
+
+- `scan` no longer reports dates, times, date ranges or long numbers as phone
+  numbers. Dates and times are removed for the phone check only, and a
+  candidate counts when it starts with `+`, has separators and at least 3 digit
+  groups, or is 10 or 11 digits starting with `0`. Numbers in brackets, such as
+  `(415) 555-0100`, are now found. A bare run of digits in another form is not
+  flagged; the README lists this limit (#26).
+
 ## 0.4.0 (2026-12-03)
 
 - New lens `parity`: for a port of existing code to another framework,
