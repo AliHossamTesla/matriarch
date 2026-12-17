@@ -154,6 +154,72 @@ def test_files_tool_roundtrip(tmp_path):
         assert r.returncode == 1 and "error" in r.stdout, bad
 
 
+FILES_TOOL = ROOT / "core/backends/files_tool.py"
+
+
+def _files(*args):
+    r = subprocess.run([sys.executable, str(FILES_TOOL), *map(str, args)], capture_output=True, text=True)
+    return r.returncode, json.loads(r.stdout) if r.stdout.strip() else None, r.stderr
+
+
+def _files_module():
+    sys.path.insert(0, str(ROOT / "core/backends"))
+    import files_tool  # noqa: PLC0415
+    return files_tool
+
+
+def test_files_query_skips_dot_files(tmp_path):
+    d = tmp_path / "tasks"
+    _files("new", d, "T-01", "Status=Open", "Date=2026-12-01")
+    (d / ".tmp-abc.md").write_text((d / "T-01.md").read_text())
+    code, rows, _ = _files("query", d, "Status=Open")
+    assert code == 0 and [Path(r["file"]).name for r in rows] == ["T-01.md"]
+
+
+def test_files_new_refuses_a_dot_file(tmp_path):
+    code, out, _ = _files("new", tmp_path / "tasks", ".hidden")
+    assert code == 1 and "bad file name" in out["error"]
+
+
+def test_files_failed_write_leaves_no_temp_file(tmp_path, monkeypatch):
+    ft = _files_module()
+    d = tmp_path / "tasks"
+    _files("new", d, "T-01", "Status=Open")
+    before = (d / "T-01.md").read_text()
+    def boom(*a, **k):
+        raise OSError("disk full")
+    monkeypatch.setattr(ft.os, "replace", boom)
+    with pytest.raises(OSError):
+        ft.cmd_set(str(d / "T-01.md"), "Status=Done")
+    assert sorted(f.name for f in d.iterdir()) == ["T-01.md"]
+    assert (d / "T-01.md").read_text() == before
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX permissions")
+def test_files_set_keeps_the_row_permissions(tmp_path):
+    d = tmp_path / "tasks"
+    _files("new", d, "T-01", "Status=Open")
+    row = d / "T-01.md"
+    row.chmod(0o644)
+    _files("set", row, "Status=Done")
+    assert row.stat().st_mode & 0o777 == 0o644
+    _files("section", row, "Progress", row)  # any text file
+    assert row.stat().st_mode & 0o777 == 0o644
+
+
+def test_files_check_lists_old_temp_files(tmp_path):
+    import os  # noqa: PLC0415
+    d = tmp_path / "tasks"
+    d.mkdir()
+    old, new = d / ".tmp-old.md", d / ".tmp-new.md"
+    old.write_text("x")
+    new.write_text("x")
+    os.utime(old, (0, 0))
+    code, out, _ = _files("check", tmp_path)
+    assert code == 0 and out["leftover_temp_files"] == [str(old)]
+    assert old.exists()  # never deletes
+
+
 TOOL = ROOT / "core/tools/matriarch.py"
 SHA_A = "a" * 64
 SHA_B = "b" * 64

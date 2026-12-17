@@ -7,7 +7,10 @@
   files_tool.py set <file> Key=Value...        update one-line properties (front matter)
   files_tool.py section <file> <Name> <textfile>  replace or add the "## <Name>" section
                                                  (multi-line properties: Statement, Progress, ...)
+  files_tool.py check <dir>                    problems to show the owner (tidy): leftover
+                                                 temp files older than one hour; never deletes
 
+Rows are the `*.md` files of a folder whose names do not start with `.`.
 Filters: Key=Value (exact; Key=a|b for any of several), Key!=Value, Key~text
 (contains, any case), Key>=YYYY-MM-DD, Key<=YYYY-MM-DD. Checkboxes are true or false.
 Output is JSON; errors are {"error": ...} with exit code 1.
@@ -17,11 +20,15 @@ from __future__ import annotations
 import json
 import os
 import re
+import stat
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 FRONT = re.compile(r"^---\r?\n(.*?)\r?\n---\r?\n?(.*)$", re.S)
+STEM = re.compile(r"^[\w][\w.-]*$")  # never a dot file, so never mistaken for a temp file
+TEMP_PREFIX = ".tmp-"
 FILTER = re.compile(r"^([A-Za-z][\w ]*?)\s*(!=|>=|<=|=|~)(.*)$")
 
 
@@ -71,11 +78,44 @@ def render(props: dict, body: str) -> str:
     return "---\n" + "\n".join(lines) + "\n---\n" + body
 
 
+def row_files(directory: Path) -> list[Path]:
+    """The rows of a folder: `*.md` files whose names do not start with `.`."""
+    return [f for f in directory.glob("*.md") if not f.name.startswith(".") and f.is_file()]
+
+
+def _new_file_mode() -> int:
+    umask = os.umask(0)
+    os.umask(umask)
+    return 0o666 & ~umask
+
+
 def write_atomic(path: Path, text: str) -> None:
-    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".tmp-", suffix=".md")
-    with os.fdopen(fd, "w", encoding="utf-8") as fh:
-        fh.write(text)
-    os.replace(tmp, path)
+    """Write to a temp file next to path, then rename it over path. The temp file is
+    removed on failure, and the row keeps its permissions (mkstemp makes 0600)."""
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=TEMP_PREFIX, suffix=".md")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(text)
+            fh.flush()
+            os.fsync(fh.fileno())
+        try:
+            mode = stat.S_IMODE(os.stat(path).st_mode)
+        except FileNotFoundError:
+            mode = _new_file_mode()
+        os.chmod(tmp, mode)
+        os.replace(tmp, path)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
+    if os.name == "posix":  # make the rename durable; not possible on Windows
+        try:
+            dfd = os.open(path.parent, os.O_RDONLY)
+            try:
+                os.fsync(dfd)
+            finally:
+                os.close(dfd)
+        except OSError:
+            pass
 
 
 def parse_args(args: list[str], allowed: set[str]) -> list[tuple[str, str, str]]:
@@ -114,7 +154,7 @@ def need_dir(directory: str) -> Path:
 def cmd_query(directory: str, *args: str) -> list:
     filters = parse_args(list(args), {"=", "!=", "~", ">=", "<="})
     rows = []
-    for f in need_dir(directory).glob("*.md"):
+    for f in row_files(need_dir(directory)):
         props, _ = parse(read(f))
         if matches(props, filters):
             rows.append({"file": str(f), **props})
@@ -128,8 +168,9 @@ def cmd_get(file: str) -> dict:
 
 
 def cmd_new(directory: str, stem: str, *args: str) -> dict:
-    if not re.match(r"^[\w.-]+$", stem):
-        raise Fail(f"bad file name {stem!r}: letters, digits, '.', '-', '_' only")
+    if not STEM.match(stem):
+        raise Fail(f"bad file name {stem!r}: letters, digits, '.', '-', '_' only, "
+                   "starting with a letter, digit or '_'")
     d = Path(directory)
     if not d.is_dir():
         need_dir(str(d.parent))  # the memory folder itself must exist
@@ -165,8 +206,18 @@ def cmd_section(file: str, name: str, textfile: str) -> dict:
     return {"file": file, "section": name}
 
 
+def cmd_check(directory: str) -> dict:
+    """Problems under directory (all folders below it) for tidy to show the owner."""
+    root = need_dir(directory)
+    now = time.time()
+    leftovers = sorted(str(f) for f in root.rglob(f"{TEMP_PREFIX}*.md")
+                       if f.is_file() and now - f.stat().st_mtime > 3600)
+    return {"folder": str(root), "leftover_temp_files": leftovers}
+
+
 def main(argv: list[str]) -> int:
-    commands = {"query": cmd_query, "get": cmd_get, "new": cmd_new, "set": cmd_set, "section": cmd_section}
+    commands = {"query": cmd_query, "get": cmd_get, "new": cmd_new, "set": cmd_set, "section": cmd_section,
+                "check": cmd_check}
     if len(argv) < 3 or argv[1] not in commands:
         print(__doc__)
         return 2

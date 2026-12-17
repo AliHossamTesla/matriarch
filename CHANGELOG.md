@@ -4,6 +4,16 @@ Every change to `main` adds an entry here and raises the version in
 `plugin.json` and `pyproject.toml` (see `CONTRIBUTING.md`). Installed copies
 update when the version changes.
 
+## 0.4.4 (2026-12-17)
+
+- Files backend: a file whose name starts with `.` is never a row, so a
+  `.tmp-*.md` file left by a crash no longer shows up in `query`. `new` refuses
+  a name starting with `.`. `write_atomic` now syncs before the rename, removes
+  its temp file when a write fails, and keeps the row's permissions (before,
+  every `set` or `section` made the row readable by its owner only). New
+  `files_tool.py check <dir>` lists leftover temp files older than one hour;
+  `tidy` offers to delete them with the owner (#27).
+
 ## 0.4.0 (2026-12-03)
 
 - New lens `parity`: for a port of existing code to another framework,
