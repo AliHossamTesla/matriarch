@@ -4,6 +4,17 @@ Every change to `main` adds an entry here and raises the version in
 `plugin.json` and `pyproject.toml` (see `CONTRIBUTING.md`). Installed copies
 update when the version changes.
 
+## 0.4.5 (2026-12-17)
+
+- Files backend: a `## ` line in the text of a `section` call no longer splits
+  the section. `section` writes such lines as `### ` (except inside a fenced
+  code block), closes a code fence the text leaves open, and refuses an empty
+  name, a name with a line break or one starting with `#`. Reading and writing
+  use one parser that follows the CommonMark fence rule. When a row has one
+  section name twice, `get` and `section` use the first and `get` lists
+  `duplicate_sections`; `check` and `tidy` list such rows. Existing rows are
+  not repaired automatically (#28).
+
 ## 0.4.4 (2026-12-17)
 
 - Files backend: a file whose name starts with `.` is never a row, so a
