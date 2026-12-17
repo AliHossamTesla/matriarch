@@ -9,7 +9,7 @@ memory, never into a skill or this repository.
 
 | Memory | Who reads it | Holds |
 | --- | --- | --- |
-| **Central** (one per project) | everyone on the project | the hub (Rules, People, Environment, Settings, Where we are), Decisions, Open questions, Tasks, Work log, Library |
+| **Central** (one per project) | everyone on the project | the hub (Rules, People, Environment, Settings, Where we are), Decisions, Open questions, Tasks, Work log, Library, Standups, Effort |
 | **Personal** (one per person) | only its owner | the person's notes and study, drafts not yet shared, personal lessons and reminders |
 
 Each memory has its own backend, set in the user settings `memory.central` and
@@ -25,7 +25,7 @@ central memory, as in a one-person project.
 
 ## 1. Find the central memory
 
-Every project has its own hub and its own five databases. One installation of
+Every project has its own hub and its own seven databases. One installation of
 Matriarch serves them all; the session works out which project it is in.
 
 0. **Which personal settings apply.** Your personal settings may hold a
@@ -116,6 +116,7 @@ are often not in the workspace.
 | Progress | text | one line per sub-task, see below |
 | Mode | select | quick, standard, critical (`models.md` §3) |
 | Port | checkbox | the task ports existing code to another framework, library, runtime, platform or language version (`review.md` §1) |
+| Hours | rollup | sum of `Effort.Hours` through a two-way `Effort.Task` relation; where no rollup exists, summed on read by `status`, never stored |
 
 `Progress` is the structured state of the task's sub-tasks, so any session can
 resume. One line per sub-task, rewritten in place as it moves:
@@ -133,7 +134,9 @@ resume. One line per sub-task, rewritten in place as it moves:
 | Type | select | Task, Review, Decision, Planning, Research, Discussion, Setup |
 | Status | select | In progress, Done, Blocked, Changes requested, Held, Stopped, Archived |
 | Ref | text | |
-| Who | text | the owner of the session |
+| Who | text | the owner of the session, from `user.name` |
+| Started | date-time | set when the row is created (`session.md` §3) |
+| Ended | date-time | set when the session closes (`session.md` §5) |
 | Tool | select | Claude Code, claude.ai, Cowork, Codex, ChatGPT |
 | Model | text | |
 | Session | text | the session name |
@@ -155,6 +158,35 @@ findings pages.
 | Summary | text | |
 | Read when | text | |
 | Full text inside | checkbox | |
+
+**Standups** (one row per standup, written by `standup`)
+
+| Property | Type | Values |
+| --- | --- | --- |
+| Entry | title | `<Who> — <period end date>` |
+| Who | text | `user.name` of the person who ran it |
+| Date | date | |
+| Period start | date-time | the previous standup's `Period end`, or the start the person chose |
+| Period end | date-time | when this standup ran |
+| Total hours | rollup | sum of `Effort.Hours`; where no rollup exists, written by `standup` |
+| Confidence | select | High, Medium, Low |
+| Blockers | text | |
+| Next | text | |
+| Summary | text | |
+
+**Effort** (one row per item of a standup)
+
+| Property | Type | Values |
+| --- | --- | --- |
+| Entry | title | the item, one line |
+| Standup | relation | → Standups |
+| Task | relation | → Tasks, optional |
+| Sessions | relation | → Work log, the rows this item counted (many) |
+| Hours | number | negative only in a correction row |
+| Confidence | select | High, Medium, Low |
+| Note | text | for a correction: `correction to <standup Entry>` |
+
+A Work log row linked from any Effort row's `Sessions` is never counted again.
 
 **Personal** (one database, in the person's personal memory)
 

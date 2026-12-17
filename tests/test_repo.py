@@ -349,6 +349,46 @@ def test_doctor_lists_unreadable_rows(tmp_path):
     assert rows and rows[0]["status"] == "warn" and "BAD2.md" in rows[0]["detail"]
 
 
+def test_standup_settings_exist_everywhere():
+    import yaml  # noqa: PLC0415
+    defaults = yaml.safe_load((ROOT / "settings/defaults.yaml").read_text())
+    assert defaults["user"]["name"] == "" and defaults["user"]["git_authors"] == []
+    assert defaults["models"]["sessions"]["standup"] == "standard"
+    schema = json.loads((ROOT / "settings/schema.json").read_text())
+    for root in (schema["properties"], schema["$defs"]["project_override"]["properties"]):
+        assert {"name", "git_authors"} <= set(root["user"]["properties"])
+        assert "standup" in root["models"]["properties"]["sessions"]["properties"]
+    html = (ROOT / "dashboard/settings.html").read_text(encoding="utf-8")
+    assert "git_authors" in html and "standup" in html
+
+
+def test_standup_databases_are_documented():
+    memory = (ROOT / "core/memory.md").read_text()
+    for needle in ["**Standups**", "**Effort**", "| Sessions | relation | → Work log",
+                   "| Started | date-time |", "| Ended | date-time |", "| Hours | rollup |"]:
+        assert needle in memory, needle
+    setup = (ROOT / "skills/setup/SKILL.md").read_text()
+    assert "standups=" in setup and "effort=" in setup and "add missing databases" in setup.lower()
+    files = (ROOT / "core/backends/files.md").read_text()
+    assert "standups/<YYYY-MM-DD>-<who-slug>.md" in files and "effort/<standup stem>-<n>.md" in files
+    assert "UTC with `Z`" in files and "Started<=2026-12-17T23:59Z" in files
+
+
+def test_files_tool_filters_utc_date_times(tmp_path):
+    d = tmp_path / "worklog"
+    _files("new", d, "a", "Started=2026-12-16T22:10Z")
+    _files("new", d, "b", "Started=2026-12-17T08:51Z")
+    _files("new", d, "c", "Started=2026-12-18T00:05Z")
+    names = lambda *f: sorted(Path(r["file"]).stem for r in _files("query", d, *f)[1])
+    assert names("Started>=2026-12-17T08:00Z") == ["b", "c"]
+    # A date-only lower bound includes that day's timestamps.
+    assert names("Started>=2026-12-17") == ["b", "c"]
+    # A date-only upper bound leaves that day's timestamps out (files.md says so);
+    # a full timestamp includes them.
+    assert names("Started<=2026-12-17") == ["a"]
+    assert names("Started<=2026-12-17T23:59Z") == ["a", "b"]
+
+
 TOOL = ROOT / "core/tools/matriarch.py"
 SHA_A = "a" * 64
 SHA_B = "b" * 64

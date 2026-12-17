@@ -7,7 +7,7 @@ connector or MCP server (`../memory.md` §6).
 
 - **Central:** a registry database (`memory.central.registry`, default
   `Matriarch · Projects`); per project a hub page `<Project>'s Handoff` with the
-  five databases under it.
+  seven databases under it.
 - **Personal:** a private page (default title `Matriarch · Personal`) with one
   database `Personal` (schema in `../memory.md` §2). Only its owner has access.
   `setup` creates it and writes its URL to `memory.personal.url`; sessions open
@@ -50,3 +50,10 @@ question as one filter query per data source and go on.
 - Notion has no locks. Follow the claim check and own-rows rules in
   `../memory.md` §4.
 - Very long text: split into child pages and link them.
+- **Rollups** (`Tasks.Hours`, `Standups.Total hours`, `../memory.md` §2): create
+  the two-way relation first (`Effort.Task` ↔ Tasks, `Effort.Standup` ↔
+  Standups), then the rollup that sums `Effort.Hours` through it. If the
+  connector cannot create the relation or the rollup, go on without it and note
+  it on the hub's Environment section (`Rollups: computed by the skill`):
+  `standup` then writes `Total hours` itself and `status` sums a task's hours on
+  read.

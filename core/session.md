@@ -19,6 +19,7 @@ Give the session one English name so it can be found again:
 | `review` | `PR-<n> · review · <topic>` or `<doc> · review` |
 | `tidy` | `<Project> · tidy` |
 | `doctor` | `<Project or tool> · doctor` |
+| `standup` | `<Project> · standup` |
 
 `<topic>` is 2–5 lowercase English words. No dates, no emojis. You cannot rename
 the session yourself: open your first reply with the name in a code block and
@@ -53,7 +54,13 @@ A task session (`plan`, `fix`) runs the claim check first
 
 
 Add a **Work log** row: `Entry` = `<Ref> — <one-line goal>`, `Date`, `Type`,
-`Status` = In progress, `Ref`, `Who` (the owner), `Tool`, `Model`, `Session`.
+`Status` = In progress, `Ref`, `Who`, `Started` = now, `Tool`, `Model`,
+`Session`. `Who` is `user.name` from the settings; when it is empty, ask the
+owner once for the name to use and suggest saving it as `user.name`. Write
+`Started` (and later `Ended`) only from a real clock (the tool's time, `date`
+in a shell, the backend's own time); when the tool has none, leave them empty
+rather than guess. A session resumed in a new chat creates its own Work log
+row with its own times, so no row spans a night of idle time.
 Then tell the owner in 2–3 lines, in their language, what state you found and
 what you will do next.
 
@@ -69,8 +76,9 @@ what you will do next.
 
 ## 5. Log the end (every session, also when stopping early)
 
-1. Update your **Work log** row: `Status`, `Summary` (what changed, files,
-   decisions, PR, next step), `PR`. Put long output (the full report) in the
+1. Update your **Work log** row: `Status`, `Ended` = now, `Summary` (what
+   changed, files, decisions, PR, next step), `PR`. Only the session that
+   created the row writes its `Ended`. Put long output (the full report) in the
    row's page body. If you stopped early, say why.
 2. Update the **Tasks** row you own: `Status`, `Next step`, `PR`, `Blocked by`.
 3. If the session changed something every session must know (a new rule, a new

@@ -26,14 +26,16 @@ personal tree must never be inside the central tree or any shared repository.
     tasks/<ID>.md
     worklog/<YYYY-MM-DD>-<session-slug>.md
     library/<slug>.md
+    standups/<YYYY-MM-DD>-<who-slug>.md
+    effort/<standup stem>-<n>.md
 
 <memory.personal.path>/                yours only, never shared
   personal/<YYYY-MM-DD>-<slug>.md
 ```
 
 Registry row for a files project: `Hub` = `<project-slug>/hub.md`;
-`Data sources` empty (the five folders above are fixed). `setup` creates
-`hub.md` and the five folders.
+`Data sources` empty (the seven folders above are fixed). `setup` creates
+`hub.md` and the seven folders.
 
 ## Row format
 
@@ -46,6 +48,19 @@ crash can leave a `.tmp-*.md` file behind; `tidy` lists those for the owner.
   go in front matter, one `key: value` per line, with the property names of
   `../memory.md` §2. Checkboxes are `true` or `false`. A relation holds the
   target row's ID (or IDs, comma-separated).
+- **Date-times** (`Started`, `Ended`, `Period start`, `Period end`) are stored
+  in UTC with `Z`: `2026-12-17T08:51Z`. Text comparison then sorts them
+  correctly across time zones and daylight saving; show local time only to the
+  person. A date-only filter compares as text, so a lower bound includes that
+  day (`Started>=2026-12-17` matches `2026-12-17T08:51Z`) but an upper bound
+  leaves that day out (`Started<=2026-12-17` does not match
+  `2026-12-17T08:51Z`, because the longer string sorts after the shorter one).
+  For an upper bound, use a full timestamp: `Started<=2026-12-17T23:59Z`.
+- **Relations to rows without an ID** (`Standup`, `Sessions`, and `Task` on an
+  Effort row) hold the target files' stems, comma-separated; for a row with an
+  ID the stem is the ID. A rollup (`Tasks.Hours`,
+  `Standups.Total hours`) is never stored on this backend: `status` sums
+  `Effort.Hours` when it reads a task, and `standup` writes `Total hours`.
 - **Multi-line properties** (Statement, Progress, Notes, Summary, Answer, Body)
   go in the body, each under its own `## <Property>` heading, written with the
   `section` command. `## ` is kept for property names: the `section` command

@@ -9,7 +9,8 @@ what it chose. Inputs: the target, its line range, and the findings (a report
 file, packet findings pages, or a PR review's list).
 
 **Resuming in a new session** (the original chat is gone, or findings came back
-hours later): follow [`session.md`](session.md) §1–3 first, then read the Work log row for the Ref (its page has the stage reached and
+hours later): follow [`session.md`](session.md) §1–3 first (this session
+creates its own Work log row with its own `Started`), then read the Work log row for the Ref (its page has the stage reached and
 `Waiting on packet` lines), the target, every `Findings · …` page under its
 packets, the Decisions for its Area and the review log on that page. Your evidence for
 contests must come from those, not from memory of a chat you never saw.

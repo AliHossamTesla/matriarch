@@ -1,6 +1,6 @@
 # Matriarch: design
 
-- **Status:** v0.6 (pre-beta). [`CHANGELOG.md`](../CHANGELOG.md) lists what each
+- **Status:** v0.7 (pre-beta). [`CHANGELOG.md`](../CHANGELOG.md) lists what each
   release added.
 - **Based on:** [Elephant-Goldfish Model](https://github.com/google/elephant-goldfish-model)
   (Google, Apache-2.0) at commit `72d06f5`.
@@ -73,7 +73,9 @@ Central memory (shared; default backend: Notion)
          ├─ Open questions
          ├─ Tasks
          ├─ Work log            (rows hold reports and review packets)
-         └─ Library
+         ├─ Library
+         ├─ Standups            (one row per standup)
+         └─ Effort              (hours per item of a standup)
 
 Personal memory (one per person; default backend: Notion)
   Matriarch · Personal          notes, study, drafts, lessons, reminders
@@ -169,6 +171,7 @@ Two kinds of session do the building, and they never mix: **plan** thinks and
 | `discuss` | no task | think together; structured decision mode with evidence and a pre-mortem |
 | `review` | someone else's PR or document | panel, filtered findings, act only on the reviewer's word |
 | `tidy` | periodic | memory hygiene and three-way drift (docs, code, decisions) |
+| `standup` | one person, regularly | what they did since the last standup, hours per item from measured session time, written after they approve |
 | `goldfish` | a fresh chat | run one review packet |
 | `doctor` | before first use, or when something fails | check tools, settings, memory and hub; report what to fix |
 
