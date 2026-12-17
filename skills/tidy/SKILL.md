@@ -52,6 +52,15 @@ list:
    Superseded row.
 6. **Noise:** Work log rows older than `project.tidy.archive_after_days` days,
    grouped by week.
+7. **Files backend only:** run `files_tool.py check <memory.central.path>` (and
+   on `memory.personal.path`) and list what it reports. Leftover `.tmp-*.md`
+   files older than one hour come from a write that stopped halfway; offer to
+   delete them with the owner. Never delete them on your own, also not in a
+   scheduled run. Rows with a section name twice, and `## ` sections that are
+   not properties of that database (`memory.md` §2), come from text that once
+   split a section: show them to the owner to merge or delete. There is no
+   automatic repair. Rows it cannot read (not UTF-8, no permission) are skipped
+   by every query: name each file to the owner.
 
 ## 3. Drift checks (when a repository is available)
 

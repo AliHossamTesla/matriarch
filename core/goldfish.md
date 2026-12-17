@@ -110,8 +110,12 @@ context is not a goldfish review; do not run one and call it that.
   --project <hub settings as YAML> [--approved-by <owner>] <files>` (save the
   hub's Settings block to that file, an empty file when it has none; the user
   file is found as in `settings.md` §2). It scans for secrets and personal data and
-  applies the settings below; go on only if it exits 0. Any hit: show the owner
-  the lines and remove or mask them. In a chat app, do the same checks by hand:
+  applies the settings below; go on only if it exits 0. The scan knows private
+  keys; AWS, GitHub, GitLab, Google, Anthropic, OpenAI, Stripe, npm and Slack
+  tokens; Bearer tokens and JWTs; credentials in URLs; password, secret, key and
+  token assignments (also JSON-quoted); emails and phone numbers. It can miss
+  other formats, so still look. Any hit: show the owner the lines and remove or
+  mask them. In a chat app, do the same checks by hand:
   keys, tokens, passwords, connection strings, private keys, `.env` values, real
   names, phone numbers, emails, national IDs.
 - `external_review: deny`: no packets and no goldfish on another provider; use

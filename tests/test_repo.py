@@ -154,6 +154,201 @@ def test_files_tool_roundtrip(tmp_path):
         assert r.returncode == 1 and "error" in r.stdout, bad
 
 
+FILES_TOOL = ROOT / "core/backends/files_tool.py"
+
+
+def _files(*args):
+    r = subprocess.run([sys.executable, str(FILES_TOOL), *map(str, args)], capture_output=True, text=True)
+    return r.returncode, json.loads(r.stdout) if r.stdout.strip() else None, r.stderr
+
+
+def _files_module():
+    sys.path.insert(0, str(ROOT / "core/backends"))
+    import files_tool  # noqa: PLC0415
+    return files_tool
+
+
+def test_files_query_skips_dot_files(tmp_path):
+    d = tmp_path / "tasks"
+    _files("new", d, "T-01", "Status=Open", "Date=2026-12-01")
+    (d / ".tmp-abc.md").write_text((d / "T-01.md").read_text())
+    code, rows, _ = _files("query", d, "Status=Open")
+    assert code == 0 and [Path(r["file"]).name for r in rows] == ["T-01.md"]
+
+
+def test_files_new_refuses_a_dot_file(tmp_path):
+    code, out, _ = _files("new", tmp_path / "tasks", ".hidden")
+    assert code == 1 and "bad file name" in out["error"]
+
+
+def test_files_failed_write_leaves_no_temp_file(tmp_path, monkeypatch):
+    ft = _files_module()
+    d = tmp_path / "tasks"
+    _files("new", d, "T-01", "Status=Open")
+    before = (d / "T-01.md").read_text()
+    def boom(*a, **k):
+        raise OSError("disk full")
+    monkeypatch.setattr(ft.os, "replace", boom)
+    with pytest.raises(OSError):
+        ft.cmd_set(str(d / "T-01.md"), "Status=Done")
+    assert sorted(f.name for f in d.iterdir()) == ["T-01.md"]
+    assert (d / "T-01.md").read_text() == before
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX permissions")
+def test_files_set_keeps_the_row_permissions(tmp_path):
+    d = tmp_path / "tasks"
+    _files("new", d, "T-01", "Status=Open")
+    row = d / "T-01.md"
+    row.chmod(0o644)
+    _files("set", row, "Status=Done")
+    assert row.stat().st_mode & 0o777 == 0o644
+    _files("section", row, "Progress", row)  # any text file
+    assert row.stat().st_mode & 0o777 == 0o644
+
+
+def test_files_check_lists_old_temp_files(tmp_path):
+    import os  # noqa: PLC0415
+    d = tmp_path / "tasks"
+    d.mkdir()
+    old, new = d / ".tmp-old.md", d / ".tmp-new.md"
+    old.write_text("x")
+    new.write_text("x")
+    os.utime(old, (0, 0))
+    code, out, _ = _files("check", tmp_path)
+    assert code == 0 and out["leftover_temp_files"] == [str(old)]
+    assert old.exists()  # never deletes
+
+
+def _section(tmp_path, row, name, text):
+    f = tmp_path / "text.txt"
+    f.write_text(text)
+    return _files("section", row, name, f)
+
+
+def _row(tmp_path):
+    _files("new", tmp_path / "tasks", "T-01", "Status=Open")
+    return tmp_path / "tasks" / "T-01.md"
+
+
+def test_files_section_with_a_heading_line_is_replaced_whole(tmp_path):
+    row = _row(tmp_path)
+    code, out, _ = _section(tmp_path, row, "Progress", "line1\n## Notes inside\nline2\n")
+    assert code == 0 and out["demoted_headings"] == 1
+    got = _files("get", row)[1]
+    assert list(got["sections"]) == ["Progress"] and "### Notes inside" in got["sections"]["Progress"]
+    _section(tmp_path, row, "Progress", "replaced\n")
+    got = _files("get", row)[1]
+    assert got["sections"] == {"Progress": "replaced"}
+    assert "line2" not in got["body"]
+
+
+def test_files_section_fences(tmp_path):
+    row = _row(tmp_path)
+    _section(tmp_path, row, "Progress", "```\n## not a heading\n```\nafter\n")
+    got = _files("get", row)[1]
+    assert got["sections"] == {"Progress": "```\n## not a heading\n```\nafter"}
+    code, out, _ = _section(tmp_path, row, "Notes", "````\n```\n## x\n````\n")
+    assert "demoted_headings" not in out
+    assert _files("get", row)[1]["sections"]["Notes"] == "````\n```\n## x\n````"
+
+
+def test_files_section_closes_an_open_fence(tmp_path):
+    row = _row(tmp_path)
+    code, out, _ = _section(tmp_path, row, "Progress", "start\n~~~~\ncode\n")
+    assert out["closed_fence"] is True
+    _section(tmp_path, row, "Status", "ok\n")
+    got = _files("get", row)[1]["sections"]
+    assert got["Progress"].endswith("~~~~") and got["Status"] == "ok"
+
+
+def test_files_duplicate_sections_use_the_first(tmp_path):
+    row = _row(tmp_path)
+    row.write_text(row.read_text() + "## Progress\nfirst\n\n## Progress\nsecond\n")
+    got = _files("get", row)[1]
+    assert got["sections"]["Progress"] == "first" and got["duplicate_sections"] == ["Progress"]
+    _section(tmp_path, row, "Progress", "new\n")
+    body = _files("get", row)[1]["body"]
+    assert "new" in body and "first" not in body and "second" in body
+    assert _files("check", tmp_path)[1]["duplicate_sections"] == {str(row): ["Progress"]}
+
+
+def test_files_section_keeps_the_next_section(tmp_path):
+    row = _row(tmp_path)
+    _section(tmp_path, row, "Statement", "s1\n")
+    _section(tmp_path, row, "Progress", "p1\n")
+    _section(tmp_path, row, "Statement", "s2\n")
+    assert _files("get", row)[1]["sections"] == {"Statement": "s2", "Progress": "p1"}
+
+
+@pytest.mark.parametrize("name", ["A\nB", "", "# X"])
+def test_files_section_refuses_bad_names(tmp_path, name):
+    code, out, _ = _section(tmp_path, _row(tmp_path), name, "x\n")
+    assert code == 1 and "bad section name" in out["error"]
+
+
+def test_files_query_skips_an_unreadable_row(tmp_path):
+    d = tmp_path / "tasks"
+    _files("new", d, "T-01", "Status=Open")
+    (d / "BAD.md").write_bytes(b"---\nStatus: Open\n---\n\xff bad\n")
+    code, rows, err = _files("query", d, "Status=Open")
+    assert code == 0 and [Path(r["file"]).name for r in rows] == ["T-01.md"]
+    warn = json.loads(err.strip().splitlines()[-1])
+    assert warn["warning"] == "row skipped" and warn["file"].endswith("BAD.md") and "UTF-8" in warn["reason"]
+    code, out, _ = _files("get", d / "BAD.md")
+    assert code == 1 and "BAD.md" in out["error"] and "not valid UTF-8" in out["error"]
+    assert list(_files("check", tmp_path)[1]["unreadable_rows"]) == [str(d / "BAD.md")]
+
+
+def test_files_reads_utf16_rows(tmp_path):
+    d = tmp_path / "tasks"
+    d.mkdir()
+    (d / "W.md").write_bytes("---\nStatus: Open\n---\nbody\n".encode("utf-16"))
+    code, rows, _ = _files("query", d, "Status=Open")
+    assert code == 0 and len(rows) == 1
+    _files("set", d / "W.md", "Status=Done")
+    assert (d / "W.md").read_bytes().startswith(b"---\nStatus: Done")
+
+
+@pytest.mark.skipif(sys.platform == "win32" or (hasattr(__import__("os"), "geteuid") and __import__("os").geteuid() == 0),
+                    reason="POSIX permissions, not as root")
+def test_files_query_skips_a_row_without_permission(tmp_path):
+    d = tmp_path / "tasks"
+    _files("new", d, "T-01", "Status=Open")
+    _files("new", d, "T-02", "Status=Open")
+    (d / "T-02.md").chmod(0)
+    try:
+        code, rows, err = _files("query", d, "Status=Open")
+        assert code == 0 and len(rows) == 1 and "cannot read" in err
+        code, out, _ = _files("get", d / "T-02.md")
+        assert code == 1 and "cannot read" in out["error"]
+    finally:
+        (d / "T-02.md").chmod(0o644)
+
+
+def test_files_tool_unexpected_errors_are_json(tmp_path, monkeypatch, capsys):
+    ft = _files_module()
+    def boom(*a):
+        raise RuntimeError("surprise")
+    monkeypatch.setitem(ft.__dict__, "cmd_get", boom)
+    assert ft.main(["files_tool.py", "get", "x"]) == 1
+    assert json.loads(capsys.readouterr().out) == {"error": "RuntimeError: surprise"}
+    code, out, _ = _files("get", "a", "b")  # wrong number of arguments: still says so
+    assert code == 1 and "argument" in out["error"]
+
+
+def test_doctor_lists_unreadable_rows(tmp_path):
+    mem = tmp_path / "central"
+    (mem / "p" / "tasks").mkdir(parents=True)
+    (mem / "p" / "tasks" / "BAD.md").write_bytes(b"\xff\xfe\x00\xd8")  # broken UTF-16
+    (mem / "p" / "tasks" / "BAD2.md").write_bytes(b"ok \xff")
+    user = tmp_path / "u.yaml"
+    user.write_text(f"memory:\n  central: {{backend: files, path: '{mem}'}}\n")
+    code, out = _tool("doctor", "--user", str(user), "--cwd", str(tmp_path))
+    rows = [c for c in out["checks"] if c["check"] == "central memory rows"]
+    assert rows and rows[0]["status"] == "warn" and "BAD2.md" in rows[0]["detail"]
+
+
 TOOL = ROOT / "core/tools/matriarch.py"
 SHA_A = "a" * 64
 SHA_B = "b" * 64
@@ -391,6 +586,73 @@ def test_scan_and_export(tmp_path):
     assert _tool("export", "--to", "external", "--approved-by", "owner", "--project", str(proj), str(dirty))[0] == 1
 
 
+# Realistic tokens are built by concatenation so push protection does not block the repository.
+_SECRET_LINES = {
+    "GitHub token": "token " + "ghp_" + "A1b2" * 9,
+    "GitHub fine-grained token": "github_" + "pat_" + "11ABCDEFG0123456789_" + "abcdefghijklmnopqrstuvwxyzABCDEFGHIJ",
+    "GitLab token": "glpat" + "-" + "Ab1" * 8,
+    "Google API key": "AI" + "za" + "SyA1234567890abcdefghijklmnopqrstuv",
+    "Anthropic key": "sk-" + "ant-" + "api03-" + "Ab1x" * 6,
+    "OpenAI project key": "sk-" + "proj-" + "Ab1x" * 6,
+    "bare sk- key": "sk-" + "Ab1x" * 8,
+    "Stripe key": "sk_" + "live_" + "Ab1x" * 6,
+    "npm token": "npm_" + "Ab1x" * 9,
+    "Bearer token": "Authorization: Bearer " + "abcdefghijklmnopqrstuvwxyz123456",
+    "issue: token": "token: github_" + "pat_11ABCDEFG0123456789_abcdefghijklmnopqrstuvwxyzABCDEFGHIJ",
+    "issue: key": "key: AI" + "zaSyA1234567890abcdefghijklmnopqrstu",
+    "JSON api_key": '{"api_key": "abcd1234efgh5678ijkl"}',
+    "JSON password": '"password": "hunter2hunter2"',
+    "JSON token": '"token": "' + "Zq3" * 8 + '"',
+    "hex key": "key: " + "0123456789abcdef" * 4,
+}
+_CLEAN_LINES = [
+    "primary key: id",
+    "token: <your token>",
+    "key: ${API_KEY}",
+    "key: user_id_2024_primary_lookup",
+    "uses sk-learn-compatible-estimator-design",
+    "target_sha256: " + "a" * 64,
+    "commit: " + "0123456789abcdef0123456789abcdef01234567",
+]
+
+
+@pytest.mark.parametrize("name", list(_SECRET_LINES))
+def test_scan_finds_secret_formats(tmp_path, name):
+    f = tmp_path / "s.txt"
+    f.write_text(_SECRET_LINES[name] + "\n")
+    code, out = _tool("scan", str(f))
+    assert code == 1 and out["hits"], name
+
+
+@pytest.mark.parametrize("line", _CLEAN_LINES)
+def test_scan_leaves_ordinary_lines_alone(tmp_path, line):
+    f = tmp_path / "s.txt"
+    f.write_text(line + "\n")
+    code, out = _tool("scan", str(f))
+    assert code == 0, out
+
+
+@pytest.mark.parametrize("line, flagged", [
+    ("Date: 2026-12-17 10:00:00", False),
+    ("order total 1234567890123", False),
+    ("range 2026-01-01 - 2026-12-31", False),
+    ("at 2026-12-17T10:00:00Z", False),
+    ("years 2026-2027", False),
+    ("call +20 100 123 4567", True),
+    ("call +1-415-555-0100", True),
+    ("call (415) 555-0100", True),
+    ("call 01012345678", True),
+    ("call 010 1234 5678", True),
+    ("2026-12-17 call +20 100 123 4567", True),
+])
+def test_scan_phone_numbers(tmp_path, line, flagged):
+    f = tmp_path / "s.txt"
+    f.write_text(line + "\n")
+    code, out = _tool("scan", str(f))
+    kinds = {h["kind"] for h in out["hits"]}
+    assert ("phone number" in kinds) == flagged, out
+
+
 def test_config_rejects_overlapping_memory_paths(tmp_path):
     central = tmp_path / "central"
     (central / "me").mkdir(parents=True)
@@ -535,6 +797,51 @@ def test_docs_call_gate_and_export_with_a_project_layer():
             if "--project" not in call and "--no-project" not in call:
                 bad.append(f"{path.relative_to(ROOT)}: {call[:80]!r}")
     assert not bad, bad
+
+
+def test_which_and_config_agree_on_a_string_match_path(tmp_path):
+    user = tmp_path / "u.yaml"
+    user.write_text(f"projects:\n  shop:\n    match:\n      path: {tmp_path}\n")
+    code_w, out_w = _tool("which", "--user", str(user), "--cwd", str(tmp_path))
+    code_c, out_c = _tool("config", "--user", str(user), "--cwd", str(tmp_path))
+    msg = f"user.projects.shop.match.path: must be an array, for example path: [{tmp_path}]"
+    assert code_w == 2 and msg in out_w["error"]
+    assert code_c == 1 and msg in out_c["errors"]
+
+
+def test_type_errors_use_the_right_article(tmp_path):
+    user = tmp_path / "u.yaml"
+    user.write_text("projects: [a]\n")
+    code, out = _tool("config", "--user", str(user))
+    assert code == 1 and "user.projects: must be an object" in out["errors"]
+
+
+@pytest.mark.parametrize("url, expected", [
+    ("ssh://git@github.com:22/acme/shop.git", "github.com/acme/shop"),
+    ("git@github.com:Acme/Shop.git", "github.com/acme/shop"),
+    ("https://github.com/acme/shop/", "github.com/acme/shop"),
+    ("https://user:tok@github.com/acme/shop.git", "github.com/acme/shop"),
+    ("ssh://git@host:2222/o/n.git", "host/o/n"),
+    ("git@gitlab.com:group/sub/name.git", "gitlab.com/group/sub/name"),
+    ("git@github.com:/o/n.git", "github.com/o/n"),
+    ("https://github.com/o/n.git/", "github.com/o/n"),
+    ("/srv/Git/Shop.git", "/srv/Git/Shop"),
+    ("file:///srv/Git/Shop.git/", "/srv/Git/Shop"),
+])
+def test_normalize_remote(url, expected):
+    sys.path.insert(0, str(ROOT / "core/tools"))
+    import matriarch  # noqa: PLC0415
+    got = matriarch.normalize_remote(url)
+    assert got == expected
+    assert "tok" not in got and "user" not in got
+
+
+def test_which_ignores_case_in_repo_patterns(tmp_path):
+    repo = _git_repo(tmp_path / "shop", "https://github.com/acme/shop.git")
+    user = tmp_path / "u.yaml"
+    user.write_text("projects:\n  Shop:\n    match: {repo: ['Acme/Shop']}\n")
+    code, out = _tool("which", "--user", str(user), "--cwd", str(repo))
+    assert code == 0 and out["project"] == "Shop" and out["remote"] == "github.com/acme/shop"
 
 
 def test_dashboard_invariants_match_the_tool():
@@ -703,6 +1010,13 @@ def test_model_tiers_must_keep_their_order(tmp_path):
     f.write_text("models:\n  order: [my-big, my-small]\n  tiers:\n    codex: {strong: my-small, standard: my-big, fast: ''}\n")
     code, out = _tool("config", "--user", str(f), "--cwd", str(tmp_path))
     assert code == 1
+
+
+def test_status_lines_name_the_current_minor_version():
+    version = json.loads((ROOT / "plugin.json").read_text())["version"]
+    mm = ".".join(version.split(".")[:2])
+    assert f"**Status: v{mm}," in (ROOT / "README.md").read_text(), "update the README status line"
+    assert f"**Status:** v{mm}" in (ROOT / "docs/design.md").read_text(), "update the docs/design.md status line"
 
 
 def test_versions_agree_and_changelog_names_the_current_one():
