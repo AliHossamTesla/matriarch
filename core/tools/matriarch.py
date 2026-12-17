@@ -687,6 +687,17 @@ def _run(cmd: list[str], cwd: Path | None = None) -> tuple[int, str]:
         return 127, str(e)
 
 
+def unreadable_rows(folder: Path) -> list[str]:
+    """Rows under a files-backend folder that files_tool.py cannot read."""
+    tool = ROOT / "core/backends/files_tool.py"
+    code, out = _run([sys.executable, str(tool), "check", str(folder)])
+    try:
+        found = json.loads(out).get("unreadable_rows", {})
+    except (ValueError, AttributeError):
+        return []
+    return [f"{f}: {why}" if not why.startswith(f) else why for f, why in found.items()]
+
+
 def doctor(user: str | None, project: str | None, cwd: Path) -> tuple[dict, bool]:
     """Local checks before using Matriarch. Memory checks need the connector and
     are done by the doctor skill."""
@@ -764,6 +775,11 @@ def doctor(user: str | None, project: str | None, cwd: Path) -> tuple[dict, bool
                 path, exists = Path(str(mem.get("path"))), False
             add(f"{which_mem} memory folder", "ok" if exists else "fail", str(path) if mem.get("path") else "path empty",
                 "" if exists else f"create the folder or fix memory.{which_mem}.path")
+            if exists:
+                bad = unreadable_rows(path)
+                if bad:
+                    add(f"{which_mem} memory rows", "warn", f"{len(bad)} row(s) cannot be read: " + "; ".join(bad[:5]),
+                        "open each file and save it as UTF-8, or check its permissions; queries skip these rows")
         elif mem.get("backend") == "notion":
             add(f"{which_mem} memory", "info", "notion: not checked here; the doctor skill checks it through the connector")
 

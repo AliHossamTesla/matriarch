@@ -4,6 +4,15 @@ Every change to `main` adds an entry here and raises the version in
 `plugin.json` and `pyproject.toml` (see `CONTRIBUTING.md`). Installed copies
 update when the version changes.
 
+## 0.4.9 (2026-12-17)
+
+- Files backend: one row that cannot be read (not UTF-8, no permission) no
+  longer breaks every `query` with a traceback. `query` skips it and prints a
+  `{"warning": "row skipped", ...}` line to stderr naming the file; `get` on it
+  returns a JSON error that names it. Any other unexpected error is printed as
+  JSON with exit code 1. A UTF-16 row is read, and the next write saves it as
+  UTF-8. `files_tool.py check`, `doctor` and `tidy` list unreadable rows (#29).
+
 ## 0.4.8 (2026-12-17)
 
 - Files backend: a `## ` line in the text of a `section` call no longer splits
