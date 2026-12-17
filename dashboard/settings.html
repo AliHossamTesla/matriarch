@@ -224,7 +224,7 @@ function validate(value, schema, path, errors, layer = false) {
     if ("minimum" in schema && value < schema.minimum) errors.push(`${path}: must be at least ${schema.minimum}`);
     if ("maximum" in schema && value > schema.maximum) errors.push(`${path}: must be at most ${schema.maximum}`);
   } else if (t === "object" && (typeof value !== "object" || Array.isArray(value) || value === null)) { errors.push(`${path}: must be a section`); return; }
-  else if (t === "array" && !Array.isArray(value)) { errors.push(`${path}: must be a list`); return; }
+  else if (t === "array" && !Array.isArray(value)) { const hint = ["string", "number"].includes(typeof value) ? `, for example ${path.split(".").pop()}: [${value}]` : ""; errors.push(`${path}: must be a list${hint}`); return; }
   else if (t === "string" && typeof value !== "string") { errors.push(`${path}: must be text`); return; }
   else if (t === "boolean" && typeof value !== "boolean") { errors.push(`${path}: must be true or false`); return; }
   if (typeof value === "string") {
@@ -323,9 +323,11 @@ function check() {
       if (a === b || b.startsWith(a + "/") || a.startsWith(b + "/")) errors.push(`memory${label}: personal and central paths must not contain each other`);
     }
   }
-  for (const [name, entry] of Object.entries(state.projects))
-    for (const raw of ((entry.match || {}).path || []))
+  for (const [name, entry] of Object.entries(state.projects)) {
+    const m = entry.match || {};
+    for (const raw of (Array.isArray(m.path) ? m.path : []))
       if (!/^(\/|~|[A-Za-z]:[\\/])/.test(raw)) errors.push(`projects.${name}.match.path ${JSON.stringify(raw)}: use a full path or one starting with ~`);
+  }
   const e = effective(null);
   if (errors.length) return { errors: [...new Set(errors)], warnings };
   if (e.schedule.tidy.when === "before_reset" && !e.schedule.tidy.reset) warnings.push("schedule.tidy.reset is empty: the weekly tidy cannot be scheduled before your reset until you set it");
@@ -529,7 +531,7 @@ function renderProjects(main) {
     for (const k of ["path", "repo"]) {
       const f = document.createElement("div"); f.className = "field";
       f.innerHTML = `<div><label>${k}</label><div class="key">match.${k}</div></div>`;
-      const ta = document.createElement("textarea"); ta.value = (fakeRoot.m[k] || []).join("\n");
+      const ta = document.createElement("textarea"); const v = fakeRoot.m[k]; ta.value = Array.isArray(v) ? v.join("\n") : (v == null ? "" : String(v));
       ta.placeholder = k === "path" ? "~/work/billing" : "corp/billing-*";
       ta.onchange = () => { entry.match = entry.match || {}; entry.match[k] = ta.value.split("\n").map((x) => x.trim()).filter(Boolean); changed(); };
       const right = document.createElement("div"); right.appendChild(ta);
