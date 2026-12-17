@@ -403,6 +403,34 @@ def test_which_picks_the_project_by_folder_then_remote(tmp_path):
     assert out["effective"]["memory"]["central"]["backend"] == "notion"
 
 
+@pytest.mark.parametrize("url, expected", [
+    ("ssh://git@github.com:22/acme/shop.git", "github.com/acme/shop"),
+    ("git@github.com:Acme/Shop.git", "github.com/acme/shop"),
+    ("https://github.com/acme/shop/", "github.com/acme/shop"),
+    ("https://user:tok@github.com/acme/shop.git", "github.com/acme/shop"),
+    ("ssh://git@host:2222/o/n.git", "host/o/n"),
+    ("git@gitlab.com:group/sub/name.git", "gitlab.com/group/sub/name"),
+    ("git@github.com:/o/n.git", "github.com/o/n"),
+    ("https://github.com/o/n.git/", "github.com/o/n"),
+    ("/srv/Git/Shop.git", "/srv/Git/Shop"),
+    ("file:///srv/Git/Shop.git/", "/srv/Git/Shop"),
+])
+def test_normalize_remote(url, expected):
+    sys.path.insert(0, str(ROOT / "core/tools"))
+    import matriarch  # noqa: PLC0415
+    got = matriarch.normalize_remote(url)
+    assert got == expected
+    assert "tok" not in got and "user" not in got
+
+
+def test_which_ignores_case_in_repo_patterns(tmp_path):
+    repo = _git_repo(tmp_path / "shop", "https://github.com/acme/shop.git")
+    user = tmp_path / "u.yaml"
+    user.write_text("projects:\n  Shop:\n    match: {repo: ['Acme/Shop']}\n")
+    code, out = _tool("which", "--user", str(user), "--cwd", str(repo))
+    assert code == 0 and out["project"] == "Shop" and out["remote"] == "github.com/acme/shop"
+
+
 def test_dashboard_invariants_match_the_tool():
     """The dashboard checks the same invariants as matriarch.py config."""
     sys.path.insert(0, str(ROOT / "core/tools"))

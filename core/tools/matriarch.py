@@ -48,6 +48,7 @@ import os
 import re
 import subprocess
 import sys
+import urllib.parse
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -355,6 +356,35 @@ def load_yaml(path: str) -> dict:
     return data
 
 
+def normalize_remote(url: str) -> str | None:
+    """A git remote as host/owner/name, without user, password, port, `.git` or a
+    trailing `/`. Network remotes are lowercased (GitHub-style names ignore case);
+    local paths and file:// keep their case."""
+    url = (url or "").strip()
+    if not url:
+        return None
+    m = re.match(r"^([A-Za-z][A-Za-z0-9+.-]*)://(.*)$", url)
+    if m:
+        if m.group(1).lower() == "file":
+            path, network = m.group(2), False
+        else:
+            parts = urllib.parse.urlsplit(url)
+            host, path, network = parts.hostname or "", parts.path, True
+    else:
+        scp = re.match(r"^(?:[^@/:]+@)?([^/:]+):(.*)$", url)
+        if scp and not re.match(r"^[A-Za-z]:[\\/]", url):  # not a Windows drive
+            host, path, network = scp.group(1), scp.group(2), True
+        else:
+            path, network = url, False
+    path = re.sub(r"/+$", "", path)
+    path = re.sub(r"\.git$", "", path)
+    path = re.sub(r"/+$", "", path)
+    if not network:
+        return path or None
+    path = path.lstrip("/")
+    return f"{host}/{path}".lower() if path else host.lower() or None
+
+
 def git_remote(cwd: Path) -> str | None:
     """origin of the repository that contains cwd, as host/owner/name, or None."""
     try:
@@ -365,9 +395,16 @@ def git_remote(cwd: Path) -> str | None:
     url = out.stdout.strip()
     if out.returncode != 0 or not url:
         return None
-    url = re.sub(r"\.git$", "", url)
-    m = re.match(r"^(?:[a-z+]+://)?(?:[^@/]+@)?([^/:]+)[:/](.+)$", url)
-    return f"{m.group(1)}/{m.group(2)}" if m else url
+    return normalize_remote(url)
+
+
+def _pattern(pat: str) -> str:
+    """A `repo` match pattern, normalized like a remote."""
+    pat = str(pat).strip()
+    norm = normalize_remote(pat) if ("://" in pat or re.match(r"^[^/]*:", pat)) else None
+    if norm is None:
+        norm = re.sub(r"/+$", "", re.sub(r"\.git$", "", re.sub(r"/+$", "", pat)))
+    return norm.lower()
 
 
 def which(projects: dict, cwd: Path) -> dict:
@@ -399,10 +436,11 @@ def which(projects: dict, cwd: Path) -> dict:
         return {"project": by_path[0][1], "how": f"path {by_path[0][2]}", "remote": None}
     remote = git_remote(cwd)
     if remote:
-        short = remote.split("/", 1)[1] if "/" in remote else remote
+        low = remote.lower()
+        short = low.split("/", 1)[1] if "/" in low else low
         hits = sorted({name for name, entry in projects.items()
-                       for pat in listed(entry, "repo")
-                       if fnmatch.fnmatch(remote, pat) or fnmatch.fnmatch(short, pat)})
+                       for pat in map(_pattern, listed(entry, "repo"))
+                       if fnmatch.fnmatchcase(low, pat) or fnmatch.fnmatchcase(short, pat)})
         if len(hits) == 1:
             return {"project": hits[0], "how": f"repo {remote}", "remote": remote}
         if len(hits) > 1:

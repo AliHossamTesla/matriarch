@@ -13,6 +13,14 @@ update when the version changes.
   `(415) 555-0100`, are now found. A bare run of digits in another form is not
   flagged; the README lists this limit (#26).
 
+## 0.4.2 (2026-12-17)
+
+- `which` now matches git remotes with a port (`ssh://git@host:22/o/n.git`),
+  a different case (`Acme/Shop`), a trailing `/` or a leading `/` in the scp
+  form. Remotes and `repo` patterns are normalized to `host/owner/name` and
+  compared ignoring case; local paths keep their case. The `remote` output is
+  the normalized form and never holds a user or password (#24).
+
 ## 0.4.0 (2026-12-03)
 
 - New lens `parity`: for a port of existing code to another framework,
