@@ -12,3 +12,8 @@ standards/zoom-out.md, standards/implementation-readiness.md,
 skills/mx-review/SKILL.md, skills/mx-resolve/SKILL.md,
 skills/mx-drift/SKILL.md, scripts/build.py (manifest formats).
 Matriarch is not affiliated with or endorsed by Google.
+
+Dedication: Matriarch is dedicated to Ahmed Gamal, the author's first manager,
+who put the Elephant-Goldfish paper in front of him and believed in him when he
+was just starting out. Matriarch began with his nudge. The full dedication is in
+DEDICATION.md. Redistributions must keep this notice.

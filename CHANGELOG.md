@@ -4,6 +4,16 @@ Every change to `main` adds an entry here and raises the version in
 `plugin.json` and `pyproject.toml` (see `CONTRIBUTING.md`). Installed copies
 update when the version changes.
 
+## 0.7.1 (2026-12-17)
+
+### Added
+
+- A dedication to Ahmed Gamal, who first pointed the author to the
+  Elephant-Goldfish paper: `DEDICATION.md`, a paragraph in `NOTICE` (kept by
+  redistributors under Apache-2.0) and a section at the end of `README.md`.
+- A test fails if the dedication is removed from any of the three files, and
+  `CODEOWNERS` names the owner for them explicitly (`AGENTS.md` rule 9).
+
 ## 0.7.0 (2026-12-17)
 
 ### Added

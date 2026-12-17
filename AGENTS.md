@@ -27,3 +27,7 @@ Rules for anyone (human or agent) changing this repository.
    `CHANGELOG.md` entry, and for a minor or major bump update the status lines in
    `README.md` and `docs/design.md`; installed copies update only when the version changes.
    Changes reach `main` through a reviewed pull request (`CONTRIBUTING.md`).
+9. **The dedication stays.** `DEDICATION.md`, the dedication in `NOTICE` and the
+   Dedication section at the end of `README.md` are never removed or reworded.
+   `tests/test_repo.py` fails if they are, and `.github/CODEOWNERS` requires the
+   owner's review for those files.

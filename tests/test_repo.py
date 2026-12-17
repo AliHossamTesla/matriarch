@@ -83,6 +83,29 @@ def test_no_project_facts_in_method(path):
         assert not pattern.search(text), f"{path.relative_to(ROOT)} contains {what}"
 
 
+DEDICATION = "For Ahmed Gamal, my first manager"
+
+
+@pytest.mark.parametrize("name", ["DEDICATION.md", "NOTICE", "README.md"])
+def test_dedication_is_kept(name):
+    """The dedication must stay in all three files (AGENTS.md rule 9)."""
+    text = " ".join((ROOT / name).read_text(encoding="utf-8").split())
+    assert "Ahmed Gamal" in text, f"{name} lost the dedication to Ahmed Gamal"
+    if name != "NOTICE":
+        assert DEDICATION in text, f"{name} lost the dedication line"
+
+
+def test_dedication_file_is_whole():
+    text = " ".join((ROOT / "DEDICATION.md").read_text(encoding="utf-8").split())
+    for line in (
+        "put the Elephant-Goldfish paper in front of me",
+        "believed in me when I was just starting out",
+        "Matriarch began with your nudge",
+        "Thank you, from the heart.",
+    ):
+        assert line in text, f"DEDICATION.md lost: {line!r}"
+
+
 def test_manifests_agree():
     base = json.loads((ROOT / "plugin.json").read_text())
     for rel in (".claude-plugin/plugin.json", ".codex-plugin/plugin.json"):
