@@ -207,6 +207,11 @@ Enforced with code where code runs (Claude Code, Codex):
   `CLAUDE.md`;
 - merges bound to the reviewed commit (GitHub's merge `sha` guard).
 
+Round records are written by the agent. The gate checks that a series of rounds
+belongs together (same review point and flags, numbered rounds with none left
+out, the reviewed file's SHA-256 with `--target`), which stops mistakes, not
+an agent that makes up records.
+
 Instructions the model follows, not guarantees:
 
 - **One writer per task.** Notion and plain files have no locks. The claim check

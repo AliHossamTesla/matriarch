@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
 """Deterministic checks for Matriarch. Agents run this instead of judging by hand.
 
-  matriarch.py gate <round.json> [--previous <earlier round.json>]... [--user F] [--project F]
+  matriarch.py gate <round.json> [--previous <earlier round.json>]... [--target FILE] [--user F] [--project F]
       Compute the review gate (core/gate.md) for one round: the panel it must
       have (from the settings and the task's mode), INCOMPLETE, FAIL,
       PASS_WITH_WAIVERS, PASS_WITH_ACTIONS or PASS, and whether work may move on
       (clean rounds in a row on the same target version). Exit 0 only when it may.
+      The --previous rounds must be the same review point, mode and flags, each
+      with 'round', consecutive, oldest first. --target recomputes the SHA-256 of
+      the reviewed file and refuses a record that does not match it.
 
   matriarch.py scan <file>...
       Look for secrets and personal data. Exit 1 on any hit.
@@ -167,6 +170,52 @@ def gate(record: dict, settings: dict | None = None) -> dict:
         return {**result, "gate": "PASS_WITH_ACTIONS", "clean": not fixed,
                 "reasons": ["tracked actions: " + ", ".join(actions)] + recheck}
     return {**result, "gate": "PASS", "clean": not fixed, "reasons": recheck}
+
+
+SERIES_FIELDS = (("point", None), ("mode", "standard"), ("sensitive", False), ("port", False), ("database", False))
+
+
+def check_series(current: dict, previous: list[dict], paths: list[str]) -> dict:
+    """The --previous records must be earlier rounds of the same review point, in
+    order, with no round left out. Records are self-reported: this stops mistakes
+    (wrong file, the same file twice, mixed points, a left-out round), not
+    fabrication. paths: the current file first, then each --previous file."""
+    seen: dict = {}
+    for p in paths:
+        key = Path(p).resolve()
+        if key in seen:
+            raise InputError(f"{p} is passed twice: pass each round of this review point once")
+        seen[key] = p
+    for rec in previous:
+        check_record(rec)
+    for field, default in SERIES_FIELDS:
+        want = current.get(field, default)
+        for i, rec in enumerate(previous, 1):
+            have = rec.get(field, default)
+            if have != want:
+                if field == "port":
+                    raise InputError(f"previous round {i} has port {have!r}; 'port' is set once per task "
+                                     "(the Tasks row's Port) and every round of the task uses it")
+                raise InputError(f"previous round {i} has {field} {have!r}; every round in a series must have "
+                                 f"the same {field} ({want!r})")
+    rounds = []
+    if previous:
+        for rec in [*previous, current]:
+            n = rec.get("round")
+            if not isinstance(n, int) or isinstance(n, bool) or n < 1:
+                raise InputError("round records in a series need 'round' (1, 2, ...): see core/gate.md §5")
+            rounds.append(n)
+        for a, b in zip(rounds, rounds[1:]):
+            if b != a + 1:
+                if b > a + 1:
+                    missing = ", ".join(str(n) for n in range(a + 1, b))
+                    raise InputError(f"round {missing} is missing between {a} and {b}: pass every round of this "
+                                     "review point in order")
+                raise InputError(f"round {b} comes after round {a}: pass the earlier rounds in order, oldest first, "
+                                 "and the current round last")
+    elif isinstance(current.get("round"), int):
+        rounds = [current["round"]]
+    return {"rounds": rounds, "checked": [f for f, _ in SERIES_FIELDS] + (["round"] if previous else [])}
 
 
 def move_on(current: dict, previous: list[dict], settings: dict) -> dict:
@@ -713,20 +762,28 @@ def main(argv: list[str]) -> int:
     cmd, args = (argv[1], argv[2:]) if len(argv) > 1 else ("", [])
     try:
         if cmd == "gate":
-            opts, rest = parse_opts(args, {"--user", "--project", "--previous", "--project-name", "--cwd"})
+            opts, rest = parse_opts(args, {"--user", "--project", "--previous", "--project-name", "--cwd", "--target"})
             if len(rest) != 1:
                 raise InputError("gate takes one round record")
             settings = effective_settings(opts.get("--user"), opts.get("--project"),
                                           opts.get("--project-name"), opts.get("--cwd"))
             current = read_json(rest[0])
             previous = [read_json(f) for f in opts.get("--previous", [])]
-            for rec in previous:
-                check_record(rec)
-                if rec.get("port", False) != current.get("port", False):
-                    raise InputError("'port' differs from an earlier round: it is set once per task "
-                                     "(the Tasks row's Port) and every round of the task uses it")
+            check_record(current)
+            if "round" in current and (not isinstance(current["round"], int) or isinstance(current["round"], bool)
+                                       or current["round"] < 1):
+                raise InputError("'round' must be a whole number, 1 or more")
+            series = check_series(current, previous, [rest[0], *opts.get("--previous", [])])
+            series["target"] = "not given"
+            if opts.get("--target"):
+                actual = hashlib.sha256(Path(opts["--target"]).read_bytes()).hexdigest()
+                if actual != current["target_sha256"]:
+                    raise InputError(f"--target {opts['--target']} has SHA-256 {actual}, but the round record says "
+                                     f"{current['target_sha256']}: the record is not about this file")
+                series["target"] = "checked"
             result = gate(current, settings)
             result.update(move_on(current, previous, settings))
+            result["series"] = series
             ok = result["move_on"]
         elif cmd == "config":
             opts, rest = parse_opts(args, {"--user", "--project", "--project-name", "--cwd"})
