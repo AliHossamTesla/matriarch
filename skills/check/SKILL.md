@@ -60,7 +60,9 @@ Work log page before anything else. Record on your own row, never on plan's.
 1. Read the spec (with its As built section), the Tasks row, every sub-task's
    final report and the full diff from the task's base to the branch head.
 2. Verify: full build and test command; locked tests unchanged; no file outside
-   the union of the prompts' file lists.
+   the union of the prompts' file lists; every item of the spec's Quality section
+   delivered (`ROOT/standards/delivery-quality.md`), each test level part of the CI run.
+   A missing item is not done, unless the spec gives the approved reason.
 3. Review point `task` (plus the `sensitive`, `port` and `database` panels
    when they apply, `review.md` §1; `port` comes from the Tasks row), with the
    spec, `decisions.md` and the whole diff. The lenses look at how the parts fit

@@ -1,6 +1,6 @@
 # Matriarch: design
 
-- **Status:** v0.7 (pre-beta). [`CHANGELOG.md`](../CHANGELOG.md) lists what each
+- **Status:** v0.8 (pre-beta). [`CHANGELOG.md`](../CHANGELOG.md) lists what each
   release added.
 - **Based on:** [Elephant-Goldfish Model](https://github.com/google/elephant-goldfish-model)
   (Google, Apache-2.0) at commit `72d06f5`.
@@ -244,6 +244,16 @@ decides.
    that differs between people and projects is configuration, not a fork.
 7. An owner-gated task flow with sub-tasks the owner can take himself, and the
    owner's language and style read from the hub.
+
+### 4.6 Delivery quality
+
+[`standards/delivery-quality.md`](../standards/delivery-quality.md) says what a
+task delivers besides working code: tests at three levels, CI/CD, docs and
+comments, then the owner's trial of the flow. It exists because a near deadline
+is when these are dropped. The spec's Quality section carries it, so the
+existing lenses check it as part of the spec; it adds no lens, no setting and no
+gate rule. A level that does not apply needs a reason the owner approves with the
+spec, which keeps small tasks small. It does not change who reviews or merges.
 
 ## 5. Lessons from production use
 

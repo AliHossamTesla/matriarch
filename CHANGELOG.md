@@ -4,6 +4,22 @@ Every change to `main` adds an entry here and raises the version in
 `plugin.json` and `pyproject.toml` (see `CONTRIBUTING.md`). Installed copies
 update when the version changes.
 
+## 0.8.0 (2026-12-24)
+
+### Added
+
+- `standards/delivery-quality.md`: every task delivers unit, integration and
+  automation tests, CI/CD that runs them, docs and code comments. A level that
+  does not apply needs a reason the owner approves with the spec.
+- The same standard covers the owner's trial of the flow and business rules that
+  arrive while a task runs: decision, spec, test, then code.
+- The spec template has a Quality section. `plan` puts each item in a prompt;
+  `check`, `fix`, `review` and the test-evidence and spec-compliance lenses
+  verify it.
+
+Upgrade: nothing to do. Specs already approved keep their shape; add a Quality
+section when you next change one. Who reviews and merges is unchanged.
+
 ## 0.7.1 (2026-12-17)
 
 ### Added

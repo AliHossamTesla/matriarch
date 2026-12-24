@@ -20,6 +20,9 @@ Check:
 
 1. **Coverage of Done when.** Each item maps to at least one test. List any item
    with no test.
+   When the spec has a Quality section, each level it promises (unit,
+   integration, automation) has its tests; a promised level with none is a
+   finding.
 2. **Unhappy paths.** Invalid input, missing data, duplicates, permission denied,
    remote failure. Missing ones are findings.
 3. **Would it fail?** Assertions that are too weak (only "not null", only status

@@ -37,17 +37,21 @@ rule in plain words with the decision quoted>
 - Follow the repository rules in <AGENTS.md / CLAUDE.md path>.
 - New classes copy the structure of the golden file: <path>.
 - Do not commit, push, switch branches or edit files outside the list below.
+- Comments say why (the business rule, a limit, a surprising choice), not what
+  the code does. Never skip, disable or loosen a test.
 - <project rules: language level, libraries allowed, logging limits, test data>
 
 ## Files
 | Path | Create / Modify | What changes |
 
 ## Part A · Tests
-<the tests to write: file, test name, given / when / then, including unhappy
-paths. Run them; they must fail for the stated reason. Then stop and report.>
+<the tests to write, by level (unit, integration, automation): file, test name,
+given / when / then, including unhappy paths. Run them; they must fail for
+the stated reason. Then stop and report.>
 
 ## Part B · Implementation   (only after the owner sends "go Part B · locked <sha or checksums> <files>")
-<ordered steps per file: signatures, logic, errors, logging. Make the Part A
+<ordered steps per file: signatures, logic, errors, logging, the comments that
+matter, and any docs or CI files this sub-task changes. Make the Part A
 tests pass without changing them. Run the build command: <command>.>
 
 ## Report
@@ -71,5 +75,8 @@ memory tool.
 - **Quote, do not refer.** A decision the code depends on is quoted in Context,
   not linked to memory: the implementer cannot read memory.
 - **Golden file named** for every new class.
+- **Every part of the spec's Quality section lands in a prompt**
+  (`standards/delivery-quality.md`): each test, CI change and doc belongs to one
+  sub-task and is in its Files table.
 - **Part A only when** `project.tests.first` is true; otherwise merge the tests
   into Part B.

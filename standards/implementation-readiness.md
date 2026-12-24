@@ -39,6 +39,9 @@ The plan must detail these areas if applicable to the proposed changes:
     updates for each file.
 *   **Test Plan**: Specific test cases (happy path and edge cases) that must be
     implemented.
+*   **Quality** (Matriarch): the spec's Quality section, per
+    `standards/delivery-quality.md`: unit, integration and automation tests, or
+    the reason a level does not apply; CI/CD; docs; how to try it.
 *   **Sub-tasks** (Matriarch): 2–6 sub-tasks, each with a one-line goal, the
     files it touches, what it depends on, its own Done when as tests, and how
     the owner can check it by hand. Each builds and passes its tests alone.

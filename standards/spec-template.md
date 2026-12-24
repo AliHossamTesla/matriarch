@@ -60,6 +60,12 @@ commit settings, never the implementer.>
 ### Done when
 <each as a test: given … when … then …, including unhappy paths>
 
+### Quality
+<per `standards/delivery-quality.md`. Tests: unit, integration and automation,
+each with the tests to write or the reason it does not apply. CI/CD: which
+checks run them, what changes. Docs: the files to update. How to try it: steps,
+test data, expected result>
+
 ### Locked tests
 <test files that become read-only once the owner approves them>
 

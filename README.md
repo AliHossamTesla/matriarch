@@ -10,7 +10,7 @@ Matriarch is a plugin for AI coding and chat assistants. It builds on Google's
 check the result. Matriarch adds what EGM does not have: **a project memory that
 outlives every chat**, and **review gates that code can check**.
 
-> **Status: v0.7, pre-beta.** The method ran by hand on real projects before
+> **Status: v0.8, pre-beta.** The method ran by hand on real projects before
 > this plugin existed; the plugin itself has not yet been run end to end on a
 > real project. See [Guarantees and limits](#guarantees-and-limits).
 
@@ -47,6 +47,11 @@ Each review point has its own goldfish panel (business, code quality, security,
 spec compliance and more), and a deterministic **gate** decides whether work may
 continue: `PASS`, `PASS_WITH_ACTIONS`, `PASS_WITH_WAIVERS`, `FAIL` or
 `INCOMPLETE`.
+
+Every task also delivers the
+[quality standard](standards/delivery-quality.md): unit, integration and
+automation tests, CI/CD that runs them, docs and code comments. You try the flow
+and send new business rules as they come; each one gets its test first.
 
 ## Commands
 

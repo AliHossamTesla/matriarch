@@ -15,8 +15,9 @@ First read `_mandates.md` in this folder and follow it.
 You get the approved spec (or the implementer prompt) and the change as
 `diff.patch`, with the base and head commits at its top.
 
-1. **Missing.** Each item in the spec's contract, file list, sub-tasks and Done
-   when that the diff does not implement. Quote the spec line.
+1. **Missing.** Each item in the spec's contract, file list, sub-tasks, Quality
+   section (tests, CI/CD, docs) and Done when that the diff does not
+   implement. Quote the spec line.
 2. **Extra.** Each change in the diff the spec does not ask for: new files not
    in the file boundary, refactors, new dependencies, behavior changes. Quote
    `file:line`.

@@ -14,6 +14,8 @@ skill was uploaded alone (claude.ai), the `matriarch/` folder next to this file.
 Read `ROOT/core/session.md`, `ROOT/core/memory.md`, `ROOT/core/settings.md`,
 `ROOT/core/voice.md`, `ROOT/core/goldfish.md` and `ROOT/core/review.md` now.
 Formats: `ROOT/standards/spec-template.md`, `ROOT/standards/implementer-prompt.md`.
+Every task delivers tests, CI/CD, docs and comments per
+`ROOT/standards/delivery-quality.md`.
 
 **Roles.** This session thinks, writes specs and prompts, reviews and records.
 It never writes production code. Code is written by `matriarch:exec` in another
@@ -151,14 +153,18 @@ in their clean-tree and file checks.
 7. **After `max_fix_attempts`** failed fixes of the same failure, stop and go
    back to the design with the owner. If a sub-task turns out bigger or
    different than planned, re-split it with the owner and update the spec.
+8. **A new business rule or change from the owner** while the task runs: follow
+   `ROOT/standards/delivery-quality.md` §4 (decision, spec, test, then code). It
+   becomes a changed prompt (new Version) for a sub-task not started yet, or a
+   new sub-task otherwise. If it moves the scope or the date, say so first.
 
 ## 8. The whole task
 
 1. Run `matriarch:check <task ID>` (review point `task`): whole diff, As built,
    drift against the spec and decisions.
 2. Open the pull request per the hub's rules and `project.merge_method`: title, body (issue, spec link, how
-   to test, locked tests line). Request the reviewer per `project.merge`; a solo
-   owner runs `matriarch:review <PR>` in a fresh session.
+   to try it, locked tests line). When its
+   checks are green, request the reviewer per `project.merge`; a solo owner runs `matriarch:review <PR>` in a fresh session.
 3. Report to the owner:
 
    ```

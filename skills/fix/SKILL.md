@@ -45,7 +45,8 @@ port caused).
 ## 3. Fix
 
 1. A short spec section in the Tasks row page: cause, fix, what else could be hit
-   (search for the same pattern), test that proves it.
+   (search for the same pattern), test that proves it,
+   and the Quality items that apply (`ROOT/standards/delivery-quality.md`).
 2. One sub-task `<ID>.fix` (`<ID>.fix-<slug>` when there are several) with an implementer prompt (`implementer-prompt.md`):
    Part A is the failing test that reproduces the bug; Part B is the fix. Review
    point `prompt` until `ROOT/core/gate.md` §4 allows moving on.

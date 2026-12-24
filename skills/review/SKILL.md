@@ -37,7 +37,8 @@ touched and the task's Tasks row (spec, locked tests line).
    callers.
 3. **Your own pass** with file:line: does it do the task (issue, spec), nothing
    missing or extra; repo rules; Decided rows (quote them); locked tests
-   unchanged; tests prove the behavior; PR hygiene per the hub's rules.
+   unchanged; tests prove the behavior; the spec's
+   Quality section delivered (`ROOT/standards/delivery-quality.md`); PR hygiene per the hub's rules.
 4. **Goldfish:** review point `pr` (plus the `sensitive`, `port` and
    `database` panels when they apply, `review.md` §1; `port` comes from the
    task's Tasks row, or for a PR with no task is decided once and kept for
