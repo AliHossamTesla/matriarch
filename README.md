@@ -1,6 +1,6 @@
 # Matriarch
 
-[![tests](https://github.com/AliHossamTesla/Matriarch/actions/workflows/tests.yml/badge.svg)](https://github.com/AliHossamTesla/Matriarch/actions/workflows/tests.yml)
+[![tests](https://github.com/mokalmat/Matriarch/actions/workflows/tests.yml/badge.svg)](https://github.com/mokalmat/Matriarch/actions/workflows/tests.yml)
 
 **Design with an elephant. Review with a goldfish. Remember with the matriarch.**
 
@@ -103,7 +103,7 @@ Every tool needs access to your memory backend (Notion by default).
 **Claude Code** (2.1.271 or later, for read-only goldfish agents):
 
 ```sh
-claude plugin marketplace add AliHossamTesla/Matriarch
+claude plugin marketplace add mokalmat/Matriarch
 claude plugin install matriarch@matriarch
 ```
 
@@ -112,7 +112,7 @@ The plugin declares the Notion MCP server; run `/mcp` once and log in.
 **Codex CLI**:
 
 ```sh
-codex plugin marketplace add AliHossamTesla/Matriarch
+codex plugin marketplace add mokalmat/Matriarch
 codex plugin add matriarch@matriarch
 ```
 

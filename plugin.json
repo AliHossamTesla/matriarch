@@ -1,12 +1,12 @@
 {
   "name": "matriarch",
   "displayName": "Matriarch",
-  "version": "0.7.2",
+  "version": "0.7.3",
   "description": "Elephant-Goldfish workflow with a persistent Notion memory that every session and tool shares.",
   "author": {
     "name": "Ali Hossam"
   },
-  "repository": "https://github.com/AliHossamTesla/Matriarch",
+  "repository": "https://github.com/mokalmat/Matriarch",
   "license": "Apache-2.0",
   "keywords": ["elephant-goldfish", "spec-driven-development", "design-review", "notion", "memory"]
 }

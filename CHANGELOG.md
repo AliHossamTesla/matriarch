@@ -4,6 +4,14 @@ Every change to `main` adds an entry here and raises the version in
 `plugin.json` and `pyproject.toml` (see `CONTRIBUTING.md`). Installed copies
 update when the version changes.
 
+## 0.7.3 (unreleased)
+
+### Changed
+
+- The repository moved to `mokalmat/Matriarch`. The install commands, the test
+  badge, the manifests and the security report link use the new address. GitHub
+  redirects the old one, and the plugin and marketplace names are unchanged.
+
 ## 0.7.2 (2026-12-28)
 
 ### Changed
