@@ -1,12 +1,12 @@
 # Every change needs a review from a code owner before it can merge into main.
 # To share review, add more owners on this line, separated by spaces.
-* @EslamA1hmed @AliHossamTesla
+* @EslamA1hmed @AliHossamTesla @alihossam-edafa
 
 # The dedication and the checks that keep it. Changes here always need the
-# owner's review, even if more owners are added above.
-/DEDICATION.md @AliHossamTesla
-/NOTICE @AliHossamTesla
-/README.md @AliHossamTesla
-/tests/test_repo.py @AliHossamTesla
-/.github/CODEOWNERS @AliHossamTesla
-/.github/workflows/ @AliHossamTesla
+# owner's review, even if more owners are added above. The owner has two accounts.
+/DEDICATION.md @AliHossamTesla @alihossam-edafa
+/NOTICE @AliHossamTesla @alihossam-edafa
+/README.md @AliHossamTesla @alihossam-edafa
+/tests/test_repo.py @AliHossamTesla @alihossam-edafa
+/.github/CODEOWNERS @AliHossamTesla @alihossam-edafa
+/.github/workflows/ @AliHossamTesla @alihossam-edafa
