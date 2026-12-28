@@ -4,6 +4,15 @@ Every change to `main` adds an entry here and raises the version in
 `plugin.json` and `pyproject.toml` (see `CONTRIBUTING.md`). Installed copies
 update when the version changes.
 
+## 0.7.4 (unreleased)
+
+### Added
+
+- The [central memory design](docs/central-memory.md) describes how a team
+  can share a Notion workspace, publish documents and keep a personal copy
+  up to date. It covers the leader's review inbox and a manual trial.
+  This release adds documentation only.
+
 ## 0.7.1 (2026-12-17)
 
 ### Added

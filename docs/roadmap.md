@@ -10,6 +10,11 @@
 - Model tiers, advisor, quick / standard / critical modes.
 - Weekly tidy before the usage reset; three starting guides.
 
+## Next
+
+- **Central memory for teams**: agreed design in
+  [`central-memory.md`](central-memory.md); `sync` (#20) and `standup` (#21).
+
 ## Parked
 
 Each item is sound but larger than v0.1 needs. They are parked, not dropped.
