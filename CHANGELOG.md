@@ -4,6 +4,16 @@ Every change to `main` adds an entry here and raises the version in
 `plugin.json` and `pyproject.toml` (see `CONTRIBUTING.md`). Installed copies
 update when the version changes.
 
+## 0.7.2 (2026-12-28)
+
+### Changed
+
+- `CODEOWNERS` names a second code owner, so either owner can review the
+  other's pull requests. The dedication files, `README.md`, the repository
+  tests, the workflows and `CODEOWNERS` itself still need the original owner.
+- The original owner is listed with a second account on every line, so the
+  protection holds whichever account has write access.
+
 ## 0.7.1 (2026-12-17)
 
 ### Added
