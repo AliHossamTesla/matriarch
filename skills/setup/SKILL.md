@@ -87,19 +87,23 @@ project:
 - <filled by status>
 ````
 
-Under the hub create the five databases (`files`: the five folders and
+Under the hub create the seven databases (`files`: the seven folders and
 `hub.md`, `ROOT/core/backends/files.md`) with exactly the properties, types and
 options in `ROOT/core/memory.md` §2 (Area options from the owner's list; create
-the two relations after both databases exist). Fill the registry row: Name,
-Hub, Repo, Spec folder, Build command, Status = Active, and `Data sources` as
-five lines `decisions=…`, `questions=…`, `tasks=…`, `log=…`, `library=…`.
+each relation after both of its databases exist, and each rollup after its
+two-way relation, `ROOT/core/backends/notion.md`). If the connector cannot
+create a two-way relation or a rollup, go on without it and add
+`Rollups: computed by the skill` to the hub's Environment section; never stop
+setup for this. Fill the registry row: Name, Hub, Repo, Spec folder, Build
+command, Status = Active, and `Data sources` as seven lines `decisions=…`,
+`questions=…`, `tasks=…`, `log=…`, `library=…`, `standups=…`, `effort=…`.
 
 Then run the settings review (§2e) for the project part.
 
 ### 2b. Adopt an existing hub
 
 1. Fetch the page and its child databases; fetch each data source's schema.
-2. Map them by meaning to the five standard databases. List each standard
+2. Map them by meaning to the seven standard databases. List each standard
    property with no match.
 3. Show the mapping as a short table and ask one question: add the missing
    properties (recommended when few), or keep the schema as is. Never rename or
@@ -114,6 +118,17 @@ Then run the settings review (§2e) for the project part.
 6. If the project used older per-project skills, list the project facts in them
    that are not on the hub yet, and offer to move them. Do not edit those skills.
 
+### 2b-2. Add missing databases (existing Matriarch hubs)
+
+A hub set up by an earlier version may lack Standups and Effort, the Work log's
+`Started` and `Ended`, or the Tasks `Hours` rollup (`ROOT/core/memory.md` §2).
+List what is missing and ask the owner once before changing any existing
+schema. Then create Standups and Effort, add `Started`/`Ended` to the Work log
+and `Hours` to Tasks (with the rollup fallback above), and add `standups=…` and
+`effort=…` to the registry row's `Data sources` (`files`: create the two
+folders). Never rename or delete an existing property. Remind each team member
+to set `user.name` in their settings.
+
 ### 2c. Personal memory and settings
 
 Personal memory is per person, so every team member runs this part once for
@@ -126,7 +141,9 @@ themselves, also on a project someone else set up.
    For `files`, refuse a personal path that is inside or contains the central
    path, is inside a git repository with a shared remote or a product
    repository, or is inside `~/.matriarch/`; ask for another.
-2. Settings: see below.
+2. Settings: see below. Ask for `user.name` (the name to write in `Who`) and,
+   for `standup`, `user.git_authors` (their git emails or names and GitHub
+   login); both go in the personal settings only.
 
 
 If `~/.matriarch/config.yaml` (or a `# Matriarch settings` block in chat-app

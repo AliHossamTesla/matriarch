@@ -18,6 +18,13 @@ user:
   # How much to explain: brief | normal | teach (teach: ask your answer first on
   # important choices, explain why, end reviews with "the thing to learn").
   explain: normal
+  # Your name exactly as it is written in Who on memory rows. Sessions write
+  # Who from it, and standup finds your rows with it. Empty: the session asks.
+  name: ""
+  # Emails or names for `git log --author`, and your GitHub login for pull
+  # requests. standup uses them in queries only; they are never written into
+  # memory rows.
+  git_authors: []
 
 models:
   # Model tiers per tool. Use the names your tool accepts.
@@ -45,6 +52,7 @@ models:
     tidy: standard
     setup: standard
     doctor: fast
+    standup: standard
   # Advisor (Claude Code: /advisor, --advisor, advisorModel): a standard session
   # consults a stronger model at hard points.
   advisor:

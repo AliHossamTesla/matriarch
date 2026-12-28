@@ -4,14 +4,157 @@ Every change to `main` adds an entry here and raises the version in
 `plugin.json` and `pyproject.toml` (see `CONTRIBUTING.md`). Installed copies
 update when the version changes.
 
-## 0.4.1 (2026-12-07)
+## 0.7.4 (unreleased)
 
-- New design document `docs/central-memory.md`: a shared central memory per
-  project for teams, a read-only personal replica kept current by `sync`,
-  publishing documents with `share`, a one-time `migrate`, the leader's Inbox
-  with direct and review modes, and a doc for every finished task. Design only;
-  the commands are tracked in #20 and #21.
-- `docs/design.md` and `docs/roadmap.md` link to it.
+### Added
+
+- The [central memory design](docs/central-memory.md) describes how a team
+  can share a Notion workspace, publish documents and keep a personal copy
+  up to date. It covers the leader's review inbox and a manual trial.
+  This release adds documentation only.
+
+## 0.7.1 (2026-12-17)
+
+### Added
+
+- A dedication to Ahmed Gamal, who first pointed the author to the
+  Elephant-Goldfish paper: `DEDICATION.md`, a paragraph in `NOTICE` (kept by
+  redistributors under Apache-2.0) and a section at the end of `README.md`.
+- A test fails if the dedication is removed from any of the three files, and
+  `CODEOWNERS` names the owner for them explicitly (`AGENTS.md` rule 9).
+
+## 0.7.0 (2026-12-17)
+
+### Added
+
+- `matriarch:standup`: what I did since the last standup, with estimated
+  hours. It reads closed Work log rows, finished tasks, decisions and commits
+  since the last Standups row, groups them, and estimates hours from measured
+  session time (`Started`/`Ended`) with a confidence of High, Medium or Low. It
+  asks at most three questions about Low items, shows one table, and writes
+  only after approval: a Standups row plus one Effort row per item, linked to
+  the Work log rows it counted so they are never counted twice (#21).
+- Two new databases, Standups and Effort (seven in all). Work log rows gain
+  `Started` and `Ended` date-times, and Tasks gain an `Hours` rollup (summed on
+  read where the backend has no rollups).
+- Settings: `user.name`, `user.git_authors` and `models.sessions.standup`.
+- The files backend documents UTC date-times: a date-only upper bound such as
+  `Started<=2026-12-17` excludes that day's timestamps; use
+  `Started<=2026-12-17T23:59Z` to include them. A test checks this.
+
+Upgrade: existing hubs run `matriarch:setup` → "Add missing databases", then
+set `user.name`. `matriarch:doctor` warns until both are done.
+
+## 0.6.0 (2026-12-17)
+
+### Changed
+
+- `gate` and `export` need `--project <hub settings as YAML>` or
+  `--no-project`; without either they stop with exit 2. Before, leaving out
+  `--project` silently used the defaults, so a hub with
+  `external_review: deny` or an extra lens was not applied. The docs and skills
+  that call them are updated, and a test checks every documented call.
+
+### Fixed
+
+- `config`, `gate`, `export`, `which` and `doctor` find the user settings the
+  same way: `--user F`, else `$MATRIARCH_CONFIG`, else
+  `~/.matriarch/config.yaml` when it exists. `--no-user` uses the defaults
+  only. Before, only `doctor` read the default file.
+- `gate` and `export` print the settings they used: `"settings": {"sha256",
+  "layers"}`, with the home folder shown as `~` and the project file by name.
+  A round record may hold `settings_sha256`; `gate` refuses it when the
+  settings differ (#30).
+
+## 0.5.0 (2026-12-17)
+
+- `gate` checks that the rounds passed together are one series: every
+  `--previous` record must have the same `point`, `mode`, `sensitive`, `port`
+  and `database` as the current one; each record needs `round` (1, 2, ...)
+  when `--previous` is given, and the numbers must run without a gap, oldest
+  first; the same file passed twice is refused. Before, one clean round passed
+  three times, or rounds of another review point or mode, could make a clean
+  streak. New `--target FILE` recomputes the reviewed file's SHA-256 and
+  refuses a record that does not match. The output has a `series` block.
+  `core/gate.md` §5 and the review skill write `round` on every record (#23).
+
+## 0.4.9 (2026-12-17)
+
+- Files backend: one row that cannot be read (not UTF-8, no permission) no
+  longer breaks every `query` with a traceback. `query` skips it and prints a
+  `{"warning": "row skipped", ...}` line to stderr naming the file; `get` on it
+  returns a JSON error that names it. Any other unexpected error is printed as
+  JSON with exit code 1. A UTF-16 row is read, and the next write saves it as
+  UTF-8. `files_tool.py check`, `doctor` and `tidy` list unreadable rows (#29).
+
+## 0.4.8 (2026-12-17)
+
+- Files backend: a `## ` line in the text of a `section` call no longer splits
+  the section. `section` writes such lines as `### ` (except inside a fenced
+  code block), closes a code fence the text leaves open, and refuses an empty
+  name, a name with a line break or one starting with `#`. Reading and writing
+  use one parser that follows the CommonMark fence rule. When a row has one
+  section name twice, `get` and `section` use the first and `get` lists
+  `duplicate_sections`; `check` and `tidy` list such rows. Existing rows are
+  not repaired automatically (#28).
+
+## 0.4.7 (2026-12-17)
+
+- Files backend: a file whose name starts with `.` is never a row, so a
+  `.tmp-*.md` file left by a crash no longer shows up in `query`. `new` refuses
+  a name starting with `.`. `write_atomic` now syncs before the rename, removes
+  its temp file when a write fails, and keeps the row's permissions (before,
+  every `set` or `section` made the row readable by its owner only). New
+  `files_tool.py check <dir>` lists leftover temp files older than one hour;
+  `tidy` offers to delete them with the owner (#27).
+
+## 0.4.6 (2026-12-17)
+
+- The status lines in `README.md` and `docs/design.md` now say v0.4 (they
+  still said v0.2). A test checks that they name the minor version in
+  `plugin.json`, and `AGENTS.md` rule 8 says to update them on a minor or
+  major bump (#32).
+
+## 0.4.5 (2026-12-17)
+
+- `which` now checks the user settings file with the same schema check as
+  `config`, so the two no longer disagree. A string `match.path` or
+  `match.repo` was never valid for `config`; `which` used to accept it and now
+  stops with the same message (`must be an array, for example path: [...]`).
+  Type errors use the right article (`an array`, `an object`, `an integer`),
+  and the settings dashboard shows an error for a string there instead of
+  splitting it into characters (#31).
+
+## 0.4.4 (2026-12-17)
+
+### Security
+
+- `scan` (and so `export`) now finds more secret formats: fine-grained GitHub
+  tokens (`github_pat_`), GitLab tokens, Google API keys, Anthropic and OpenAI
+  keys (`sk-ant-`, `sk-proj-`, and a bare `sk-` key with a digit), Stripe keys,
+  npm tokens and `Bearer` tokens. Password and secret assignments are found in
+  JSON (`"api_key": "..."`). A bare `token:`, `key:` or `credentials:` is a hit
+  when its value has 20+ characters with a digit and a letter, except a value
+  shaped like a code name (`user_id_2024_primary_lookup`). The README and
+  `core/goldfish.md` say what the scan covers and that it is not a
+  guarantee (#25).
+
+## 0.4.3 (2026-12-17)
+
+- `scan` no longer reports dates, times, date ranges or long numbers as phone
+  numbers. Dates and times are removed for the phone check only, and a
+  candidate counts when it starts with `+`, has separators and at least 3 digit
+  groups, or is 10 or 11 digits starting with `0`. Numbers in brackets, such as
+  `(415) 555-0100`, are now found. A bare run of digits in another form is not
+  flagged; the README lists this limit (#26).
+
+## 0.4.2 (2026-12-17)
+
+- `which` now matches git remotes with a port (`ssh://git@host:22/o/n.git`),
+  a different case (`Acme/Shop`), a trailing `/` or a leading `/` in the scp
+  form. Remotes and `repo` patterns are normalized to `host/owner/name` and
+  compared ignoring case; local paths keep their case. The `remote` output is
+  the normalized form and never holds a user or password (#24).
 
 ## 0.4.0 (2026-12-03)
 

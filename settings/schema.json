@@ -92,6 +92,19 @@
                 "normal",
                 "teach"
               ]
+            },
+            "name": {
+              "type": "string",
+              "description": "Your name exactly as it is written in Who on memory rows."
+            },
+            "git_authors": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "uniqueItems": true,
+              "description": "Emails or names for git log --author, and your GitHub login for pull requests. Used in queries only, never written into memory."
             }
           }
         },
@@ -227,6 +240,9 @@
                 },
                 "doctor": {
                   "$ref": "#/$defs/tier"
+                },
+                "standup": {
+                  "$ref": "#/$defs/tier"
                 }
               }
             },
@@ -334,6 +350,19 @@
             "normal",
             "teach"
           ]
+        },
+        "name": {
+          "type": "string",
+          "description": "Your name exactly as it is written in Who on memory rows."
+        },
+        "git_authors": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true,
+          "description": "Emails or names for git log --author, and your GitHub login for pull requests. Used in queries only, never written into memory."
         }
       }
     },
@@ -872,6 +901,9 @@
               "$ref": "#/$defs/tier"
             },
             "doctor": {
+              "$ref": "#/$defs/tier"
+            },
+            "standup": {
               "$ref": "#/$defs/tier"
             }
           }

@@ -1,16 +1,21 @@
 #!/usr/bin/env python3
 """Deterministic checks for Matriarch. Agents run this instead of judging by hand.
 
-  matriarch.py gate <round.json> [--previous <earlier round.json>]... [--user F] [--project F]
+  matriarch.py gate <round.json> (--project F | --no-project) [--previous <earlier round.json>]...
+                   [--target FILE] [--user F | --no-user]
       Compute the review gate (core/gate.md) for one round: the panel it must
       have (from the settings and the task's mode), INCOMPLETE, FAIL,
       PASS_WITH_WAIVERS, PASS_WITH_ACTIONS or PASS, and whether work may move on
       (clean rounds in a row on the same target version). Exit 0 only when it may.
+      The --previous rounds must be the same review point, mode and flags, each
+      with 'round', consecutive, oldest first. --target recomputes the SHA-256 of
+      the reviewed file and refuses a record that does not match it.
 
   matriarch.py scan <file>...
       Look for secrets and personal data. Exit 1 on any hit.
 
-  matriarch.py export --to external|memory [--approved-by NAME] [--user F] [--project F] <file>...
+  matriarch.py export --to external|memory (--project F | --no-project) [--approved-by NAME]
+                     [--user F | --no-user] <file>...
       May these files go to another provider (external) or into memory, under
       project.confidentiality? Runs scan first. Exit 0 only when allowed.
 
@@ -24,6 +29,11 @@
       folder path first, then by the git remote of the repository you are in.
       Exit 1 when none or several match: ask the owner, never guess.
 
+  The user settings file is --user F, else $MATRIARCH_CONFIG, else
+  ~/.matriarch/config.yaml when it exists; --no-user uses the defaults only
+  (config, gate, export, which, doctor). gate and export need --project F (the
+  hub's Settings block as YAML; an empty file when it has none) or --no-project;
+  they print the settings they used ("settings": sha256 and layers).
   config, gate and export also take --project-name NAME or --cwd DIR to apply
   that project's personal settings.
 
@@ -48,6 +58,7 @@ import os
 import re
 import subprocess
 import sys
+import urllib.parse
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -85,6 +96,8 @@ def check_record(record) -> None:
     for flag in ADDED_PANELS:
         if flag in record and not isinstance(record[flag], bool):
             raise InputError(f"'{flag}' must be true or false")
+    if "settings_sha256" in record and not SHA256.match(str(record["settings_sha256"])):
+        raise InputError("'settings_sha256' must be a 64-character lowercase hex SHA-256 (matriarch.py config)")
     if not SHA256.match(str(record.get("target_sha256", ""))):
         raise InputError("'target_sha256' must be a 64-character lowercase hex SHA-256 (matriarch.py sha256 <file>)")
     if not isinstance(lenses, list) or not lenses or not all(isinstance(l, dict) and l.get("name") for l in lenses):
@@ -169,6 +182,52 @@ def gate(record: dict, settings: dict | None = None) -> dict:
     return {**result, "gate": "PASS", "clean": not fixed, "reasons": recheck}
 
 
+SERIES_FIELDS = (("point", None), ("mode", "standard"), ("sensitive", False), ("port", False), ("database", False))
+
+
+def check_series(current: dict, previous: list[dict], paths: list[str]) -> dict:
+    """The --previous records must be earlier rounds of the same review point, in
+    order, with no round left out. Records are self-reported: this stops mistakes
+    (wrong file, the same file twice, mixed points, a left-out round), not
+    fabrication. paths: the current file first, then each --previous file."""
+    seen: dict = {}
+    for p in paths:
+        key = Path(p).resolve()
+        if key in seen:
+            raise InputError(f"{p} is passed twice: pass each round of this review point once")
+        seen[key] = p
+    for rec in previous:
+        check_record(rec)
+    for field, default in SERIES_FIELDS:
+        want = current.get(field, default)
+        for i, rec in enumerate(previous, 1):
+            have = rec.get(field, default)
+            if have != want:
+                if field == "port":
+                    raise InputError(f"previous round {i} has port {have!r}; 'port' is set once per task "
+                                     "(the Tasks row's Port) and every round of the task uses it")
+                raise InputError(f"previous round {i} has {field} {have!r}; every round in a series must have "
+                                 f"the same {field} ({want!r})")
+    rounds = []
+    if previous:
+        for rec in [*previous, current]:
+            n = rec.get("round")
+            if not isinstance(n, int) or isinstance(n, bool) or n < 1:
+                raise InputError("round records in a series need 'round' (1, 2, ...): see core/gate.md §5")
+            rounds.append(n)
+        for a, b in zip(rounds, rounds[1:]):
+            if b != a + 1:
+                if b > a + 1:
+                    missing = ", ".join(str(n) for n in range(a + 1, b))
+                    raise InputError(f"round {missing} is missing between {a} and {b}: pass every round of this "
+                                     "review point in order")
+                raise InputError(f"round {b} comes after round {a}: pass the earlier rounds in order, oldest first, "
+                                 "and the current round last")
+    elif isinstance(current.get("round"), int):
+        rounds = [current["round"]]
+    return {"rounds": rounds, "checked": [f for f, _ in SERIES_FIELDS] + (["round"] if previous else [])}
+
+
 def move_on(current: dict, previous: list[dict], settings: dict) -> dict:
     """Clean rounds in a row on the same target version, against the number needed."""
     kind = KIND.get(current["point"])
@@ -210,7 +269,11 @@ def validate(value, schema: dict, defs: dict, path: str, errors: list[str], laye
         if "maximum" in schema and value > schema["maximum"]:
             errors.append(f"{path}: must be at most {schema['maximum']}")
     elif t in types and not isinstance(value, types[t]):
-        errors.append(f"{path}: must be a {t}")
+        article = "an" if t[0] in "aeiou" else "a"
+        hint = ""
+        if t == "array" and isinstance(value, (str, int, float)) and not isinstance(value, bool):
+            hint = f", for example {path.rsplit('.', 1)[-1]}: [{value}]"
+        errors.append(f"{path}: must be {article} {t}{hint}")
         return
     if isinstance(value, str):
         if "minLength" in schema and len(value) < schema["minLength"]:
@@ -355,6 +418,35 @@ def load_yaml(path: str) -> dict:
     return data
 
 
+def normalize_remote(url: str) -> str | None:
+    """A git remote as host/owner/name, without user, password, port, `.git` or a
+    trailing `/`. Network remotes are lowercased (GitHub-style names ignore case);
+    local paths and file:// keep their case."""
+    url = (url or "").strip()
+    if not url:
+        return None
+    m = re.match(r"^([A-Za-z][A-Za-z0-9+.-]*)://(.*)$", url)
+    if m:
+        if m.group(1).lower() == "file":
+            path, network = m.group(2), False
+        else:
+            parts = urllib.parse.urlsplit(url)
+            host, path, network = parts.hostname or "", parts.path, True
+    else:
+        scp = re.match(r"^(?:[^@/:]+@)?([^/:]+):(.*)$", url)
+        if scp and not re.match(r"^[A-Za-z]:[\\/]", url):  # not a Windows drive
+            host, path, network = scp.group(1), scp.group(2), True
+        else:
+            path, network = url, False
+    path = re.sub(r"/+$", "", path)
+    path = re.sub(r"\.git$", "", path)
+    path = re.sub(r"/+$", "", path)
+    if not network:
+        return path or None
+    path = path.lstrip("/")
+    return f"{host}/{path}".lower() if path else host.lower() or None
+
+
 def git_remote(cwd: Path) -> str | None:
     """origin of the repository that contains cwd, as host/owner/name, or None."""
     try:
@@ -365,9 +457,16 @@ def git_remote(cwd: Path) -> str | None:
     url = out.stdout.strip()
     if out.returncode != 0 or not url:
         return None
-    url = re.sub(r"\.git$", "", url)
-    m = re.match(r"^(?:[a-z+]+://)?(?:[^@/]+@)?([^/:]+)[:/](.+)$", url)
-    return f"{m.group(1)}/{m.group(2)}" if m else url
+    return normalize_remote(url)
+
+
+def _pattern(pat: str) -> str:
+    """A `repo` match pattern, normalized like a remote."""
+    pat = str(pat).strip()
+    norm = normalize_remote(pat) if ("://" in pat or re.match(r"^[^/]*:", pat)) else None
+    if norm is None:
+        norm = re.sub(r"/+$", "", re.sub(r"\.git$", "", re.sub(r"/+$", "", pat)))
+    return norm.lower()
 
 
 def which(projects: dict, cwd: Path) -> dict:
@@ -375,8 +474,7 @@ def which(projects: dict, cwd: Path) -> dict:
     cwd = cwd.expanduser().resolve()
     by_path = []
     def listed(entry, key):
-        v = (entry.get("match") or {}).get(key) or []
-        return [v] if isinstance(v, str) else list(v)
+        return list((entry.get("match") or {}).get(key) or [])
     for name, entry in projects.items():
         best = None
         for raw in listed(entry, "path"):
@@ -399,15 +497,27 @@ def which(projects: dict, cwd: Path) -> dict:
         return {"project": by_path[0][1], "how": f"path {by_path[0][2]}", "remote": None}
     remote = git_remote(cwd)
     if remote:
-        short = remote.split("/", 1)[1] if "/" in remote else remote
+        low = remote.lower()
+        short = low.split("/", 1)[1] if "/" in low else low
         hits = sorted({name for name, entry in projects.items()
-                       for pat in listed(entry, "repo")
-                       if fnmatch.fnmatch(remote, pat) or fnmatch.fnmatch(short, pat)})
+                       for pat in map(_pattern, listed(entry, "repo"))
+                       if fnmatch.fnmatchcase(low, pat) or fnmatch.fnmatchcase(short, pat)})
         if len(hits) == 1:
             return {"project": hits[0], "how": f"repo {remote}", "remote": remote}
         if len(hits) > 1:
             return {"project": None, "how": "ambiguous", "candidates": hits, "remote": remote}
     return {"project": None, "how": "no match: ask the owner which project", "remote": remote}
+
+
+def user_layer_errors(data: dict, schema: dict | None = None, defs: dict | None = None) -> list[str]:
+    """Schema errors in a user settings file, as config reports them (layer mode)."""
+    if schema is None:
+        schema = json.loads((ROOT / "settings/schema.json").read_text())
+        defs = schema.get("$defs", {})
+    bad = [k for k in data if k not in ("user", "memory", "models", "schedule", "projects")]
+    errors = [f"user file: {k} is not a user key" for k in bad]
+    validate(data, schema, defs or {}, "user", errors, layer=True)
+    return errors
 
 
 def config(user: str | None, project: str | None, project_name: str | None = None,
@@ -419,14 +529,14 @@ def config(user: str | None, project: str | None, project_name: str | None = Non
     layers = {}
     if user:
         layers["user"] = load_yaml(user)
-        bad = [k for k in layers["user"] if k not in ("user", "memory", "models", "schedule", "projects")]
-        errors += [f"user file: {k} is not a user key" for k in bad]
+        errors += user_layer_errors(layers["user"], schema, defs)
     if project:
         layers["project"] = load_yaml(project)
         bad = [k for k in layers["project"] if k != "project"]
         errors += [f"project settings: {k} is not a project key" for k in bad]
     for name, data in layers.items():
-        validate(data, schema, defs, name, errors, layer=True)
+        if name != "user":  # checked above
+            validate(data, schema, defs, name, errors, layer=True)
     if errors:
         # Wrong types would break matching and merging; report what was found.
         return {"ok": False, "errors": errors, "warnings": [], "project_match": {},
@@ -522,15 +632,62 @@ def path_errors(s: dict) -> list[str]:
 SECRET_PATTERNS = [
     ("private key", re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----")),
     ("AWS access key", re.compile(r"\bAKIA[0-9A-Z]{16}\b")),
-    ("GitHub token", re.compile(r"\bgh[pousr]_[A-Za-z0-9]{30,}\b")),
+    ("GitHub token", re.compile(r"\b(gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{40,})\b")),
+    ("GitLab token", re.compile(r"\bglpat-[A-Za-z0-9_-]{20,}")),
+    ("Google API key", re.compile(r"\bAIza[0-9A-Za-z_-]{35}(?![0-9A-Za-z_-])")),
+    ("Anthropic or OpenAI key", re.compile(r"\bsk-(ant|proj)-[A-Za-z0-9_-]{20,}")),
+    ("API key (sk-)", re.compile(r"\bsk-(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{20,}")),
+    ("Stripe key", re.compile(r"\b[rs]k_(live|test)_[A-Za-z0-9]{20,}")),
+    ("npm token", re.compile(r"\bnpm_[A-Za-z0-9]{36}\b")),
+    ("Bearer token", re.compile(r"(?i)\bbearer\s+[A-Za-z0-9._~+/-]{20,}=*")),
     ("Slack token", re.compile(r"\bxox[abposr]-[A-Za-z0-9-]{10,}")),
     ("JWT", re.compile(r"\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{5,}")),
     ("credential in URL", re.compile(r"[a-z][a-z0-9+.-]*://[^/\s:@]+:[^@\s/]+@")),
     ("secret assignment", re.compile(r"(?i)\b\w*(password|passwd|pwd|secret|api[_-]?key|access[_-]?token|auth[_-]?token)\w*"
-                                     r"\s*[:=]\s*['\"]?(?!<|\$\{|\*{3}|x{3}|\.\.\.)[^\s'\"]{6,}")),
+                                     r"['\"]?\s*[:=]\s*['\"]?(?!<|\$\{|\*{3}|x{3}|\.\.\.)[^\s'\"]{6,}")),
+    # A bare token: or key: needs a value with a digit and a letter, 20+ characters.
+    ("token or key assignment", re.compile(r"(?i)\b(token|key|credentials?|bearer)['\"]?\s*[:=]\s*['\"]?"
+                                           r"(?!<|\$\{|\*{3}|x{3}|\.\.\.)(?=[^\s'\"]*\d)(?=[^\s'\"]*[A-Za-z])"
+                                           r"(?P<v>[^\s'\"]{20,})")),
     ("email address", re.compile(r"\b[A-Za-z0-9._%+-]+@(?!example\.(com|org|test)\b)[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")),
-    ("phone number", re.compile(r"(?<![\w.])\+?\d[\d -]{9,14}\d(?![\w.])")),
+    # Phone numbers are checked by phone_hit(): a pattern alone flags dates and long numbers.
 ]
+PHONE_CANDIDATE = re.compile(r"(?<![\w.])\+?\(?\d[\d ()-]{7,16}\d(?![\w.])")
+DATE_OR_TIME = re.compile(r"(?<!\d)\d{4}-\d{2}-\d{2}(?!\d)|(?<!\d)\d{1,2}:\d{2}(?::\d{2})?(?!\d)")
+
+
+def phone_hit(line: str) -> str | None:
+    """A phone number in line, or None. Dates and times are removed first (for this
+    check only). A candidate counts when it starts with `+`; or it has separators
+    (space, `-`, brackets) and at least 3 digit groups; or it is 10 or 11 digits
+    with no separators and starts with `0` (the national trunk-prefix form). A bare
+    digit run in any other form is not flagged: a known miss."""
+    for m in PHONE_CANDIDATE.finditer(DATE_OR_TIME.sub(" ", line)):
+        cand = m.group(0)
+        groups = re.findall(r"\d+", cand)
+        digits = sum(len(g) for g in groups)
+        if not 9 <= digits <= 15:
+            continue
+        if cand.startswith("+"):
+            return cand
+        if len(groups) >= 3 and re.search(r"[ ()-]", cand):
+            return cand
+        if len(groups) == 1 and digits in (10, 11) and cand.startswith("0"):
+            return cand
+    return None
+
+
+def looks_like_identifier(value: str) -> bool:
+    """A code name such as user_id_2024_primary_lookup: lowercase letters, digits and
+    `_` only, at least two `_`, and at least two parts of 3 or more letters. Tokens
+    with an underscore prefix (npm_, github_pat_, sk_live_) have their own patterns."""
+    if not re.fullmatch(r"[a-z0-9_]+", value) or value.count("_") < 2:
+        return False
+    return sum(1 for part in value.split("_") if re.fullmatch(r"[a-z]{3,}", part)) >= 2
+
+
+# A hit of these kinds is dropped when its value passes the check.
+SKIP_VALUE = {"token or key assignment": looks_like_identifier}
 
 
 def scan(files: list[str]) -> list[dict]:
@@ -540,12 +697,18 @@ def scan(files: list[str]) -> list[dict]:
         if not path.is_file():
             raise InputError(f"no such file: {path}")
         for n, line in enumerate(path.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
+            found = []
             for kind, pattern in SECRET_PATTERNS:
-                m = pattern.search(line)
+                skip = SKIP_VALUE.get(kind)
+                m = next((m for m in pattern.finditer(line) if not (skip and skip(m.group("v")))), None)
                 if m:
-                    shown = m.group(0)
-                    hits.append({"file": str(path), "line": n, "kind": kind,
-                                 "match": shown[:4] + "…" if len(shown) > 4 else "…"})
+                    found.append((kind, m.group(0)))
+            phone = phone_hit(line)
+            if phone:
+                found.append(("phone number", phone))
+            for kind, shown in found:
+                hits.append({"file": str(path), "line": n, "kind": kind,
+                             "match": shown[:4] + "…" if len(shown) > 4 else "…"})
     return hits
 
 
@@ -582,7 +745,18 @@ def _run(cmd: list[str], cwd: Path | None = None) -> tuple[int, str]:
         return 127, str(e)
 
 
-def doctor(user: str | None, project: str | None, cwd: Path) -> tuple[dict, bool]:
+def unreadable_rows(folder: Path) -> list[str]:
+    """Rows under a files-backend folder that files_tool.py cannot read."""
+    tool = ROOT / "core/backends/files_tool.py"
+    code, out = _run([sys.executable, str(tool), "check", str(folder)])
+    try:
+        found = json.loads(out).get("unreadable_rows", {})
+    except (ValueError, AttributeError):
+        return []
+    return [f"{f}: {why}" if not why.startswith(f) else why for f, why in found.items()]
+
+
+def doctor(user: str | None, project: str | None, cwd: Path, no_user: bool = False) -> tuple[dict, bool]:
     """Local checks before using Matriarch. Memory checks need the connector and
     are done by the doctor skill."""
     checks: list[dict] = []
@@ -621,15 +795,20 @@ def doctor(user: str | None, project: str | None, cwd: Path) -> tuple[dict, bool
     add("codex", "ok" if code == 0 else "warn", out if code == 0 else "not found",
         "" if code == 0 else "optional: a second model for cross-model goldfish")
 
-    user_file = user or str(Path("~/.matriarch/config.yaml").expanduser())
-    if user and not Path(user_file).is_file():
-        add("user settings", "fail", f"{user_file} not found", "check the --user path")
+    explicit = user or os.environ.get("MATRIARCH_CONFIG")
+    user_file = explicit or str(Path("~/.matriarch/config.yaml").expanduser())
+    if no_user:
+        add("user settings", "info", "--no-user: defaults only")
         user_file = None
-    elif not Path(user_file).is_file():
+    elif explicit and not Path(user_file).is_file():
+        add("user settings", "fail", f"{user_file} not found",
+            "check the --user path" if user else "check $MATRIARCH_CONFIG")
+        user_file = None
+    elif not Path(user_file).is_file():  # the default file is optional
         add("user settings", "warn", f"{user_file} not found: defaults apply",
             "run setup, or create it with the settings dashboard")
         user_file = None
-    elif not os.access(user_file, os.R_OK):
+    elif user_file and not os.access(user_file, os.R_OK):
         add("user settings", "fail", f"{user_file} cannot be read", "check the file's permissions")
     else:
         add("user settings", "ok", user_file)
@@ -659,6 +838,11 @@ def doctor(user: str | None, project: str | None, cwd: Path) -> tuple[dict, bool
                 path, exists = Path(str(mem.get("path"))), False
             add(f"{which_mem} memory folder", "ok" if exists else "fail", str(path) if mem.get("path") else "path empty",
                 "" if exists else f"create the folder or fix memory.{which_mem}.path")
+            if exists:
+                bad = unreadable_rows(path)
+                if bad:
+                    add(f"{which_mem} memory rows", "warn", f"{len(bad)} row(s) cannot be read: " + "; ".join(bad[:5]),
+                        "open each file and save it as UTF-8, or check its permissions; queries skip these rows")
         elif mem.get("backend") == "notion":
             add(f"{which_mem} memory", "info", "notion: not checked here; the doctor skill checks it through the connector")
 
@@ -678,10 +862,13 @@ def doctor(user: str | None, project: str | None, cwd: Path) -> tuple[dict, bool
 
 # ---------------------------------------------------------------- main
 
-def parse_opts(args: list[str], names: set[str]) -> tuple[dict, list[str]]:
+def parse_opts(args: list[str], names: set[str], flags: frozenset = frozenset()) -> tuple[dict, list[str]]:
     opts, rest = {}, []
     while args:
-        if args[0] in names:
+        if args[0] in flags:
+            opts[args[0]] = True
+            args = args[1:]
+        elif args[0] in names:
             if len(args) < 2:
                 raise InputError(f"{args[0]} needs a value")
             if args[0] == "--previous":
@@ -697,12 +884,63 @@ def parse_opts(args: list[str], names: set[str]) -> tuple[dict, list[str]]:
     return opts, rest
 
 
+USER_FLAGS = frozenset({"--no-user"})
+PROJECT_FLAGS = frozenset({"--no-user", "--no-project"})
+
+
+def user_file(opts: dict) -> str | None:
+    """The user settings file: --user, then $MATRIARCH_CONFIG, then
+    ~/.matriarch/config.yaml when it exists, else none. --no-user: none."""
+    if opts.get("--no-user"):
+        if opts.get("--user"):
+            raise InputError("--user and --no-user cannot be used together")
+        return None
+    if opts.get("--user"):
+        return opts["--user"]
+    env = os.environ.get("MATRIARCH_CONFIG")
+    if env:
+        return env
+    home = Path("~/.matriarch/config.yaml").expanduser()
+    return str(home) if home.is_file() else None
+
+
+def project_file(opts: dict, cmd: str) -> str | None:
+    """gate and export need the project layer named on purpose."""
+    if opts.get("--project") and opts.get("--no-project"):
+        raise InputError("--project and --no-project cannot be used together")
+    if not opts.get("--project") and not opts.get("--no-project"):
+        raise InputError(f"{cmd} needs --project <hub settings as YAML> or --no-project")
+    return opts.get("--project")
+
+
+def shown_path(path: str) -> str:
+    """A path for output, with the home folder shown as ~."""
+    home = str(Path.home())
+    full = str(Path(path).expanduser().resolve())
+    if home not in ("", "/") and (full == home or full.startswith(home + os.sep)):
+        return "~" + full[len(home):]
+    return full
+
+
+def settings_used(result: dict, user: str | None, project: str | None) -> dict:
+    """Which settings a result used: the SHA-256 of the effective settings and its layers."""
+    layers = ["defaults"]
+    if user:
+        layers.append("user:" + shown_path(user))
+    match = result.get("project_match") or {}
+    if match.get("project"):
+        layers.append(f"projects.{match['project']} ({match.get('how', '').split(' ', 1)[0]})")
+    if project:
+        layers.append("project:" + Path(project).name)
+    return {"sha256": result["sha256"], "layers": layers}
+
+
 def effective_settings(user: str | None, project: str | None, name: str | None = None,
-                       cwd: str | None = None) -> dict:
+                       cwd: str | None = None) -> tuple[dict, dict]:
     result, ok = config(user, project, name, cwd)
     if not ok:
         raise InputError("settings are invalid: " + "; ".join(result["errors"]))
-    return result["effective"]
+    return result["effective"], settings_used(result, user, project)
 
 
 def read_json(path: str):
@@ -713,37 +951,58 @@ def main(argv: list[str]) -> int:
     cmd, args = (argv[1], argv[2:]) if len(argv) > 1 else ("", [])
     try:
         if cmd == "gate":
-            opts, rest = parse_opts(args, {"--user", "--project", "--previous", "--project-name", "--cwd"})
+            opts, rest = parse_opts(args, {"--user", "--project", "--previous", "--project-name", "--cwd", "--target"},
+                                    PROJECT_FLAGS)
             if len(rest) != 1:
                 raise InputError("gate takes one round record")
-            settings = effective_settings(opts.get("--user"), opts.get("--project"),
-                                          opts.get("--project-name"), opts.get("--cwd"))
+            user, project = user_file(opts), project_file(opts, "gate")
+            settings, used = effective_settings(user, project, opts.get("--project-name"), opts.get("--cwd"))
             current = read_json(rest[0])
             previous = [read_json(f) for f in opts.get("--previous", [])]
-            for rec in previous:
-                check_record(rec)
-                if rec.get("port", False) != current.get("port", False):
-                    raise InputError("'port' differs from an earlier round: it is set once per task "
-                                     "(the Tasks row's Port) and every round of the task uses it")
+            check_record(current)
+            if "round" in current and (not isinstance(current["round"], int) or isinstance(current["round"], bool)
+                                       or current["round"] < 1):
+                raise InputError("'round' must be a whole number, 1 or more")
+            series = check_series(current, previous, [rest[0], *opts.get("--previous", [])])
+            series["target"] = "not given"
+            if opts.get("--target"):
+                actual = hashlib.sha256(Path(opts["--target"]).read_bytes()).hexdigest()
+                if actual != current["target_sha256"]:
+                    raise InputError(f"--target {opts['--target']} has SHA-256 {actual}, but the round record says "
+                                     f"{current['target_sha256']}: the record is not about this file")
+                series["target"] = "checked"
+            if "settings_sha256" in current and current["settings_sha256"] != used["sha256"]:
+                raise InputError(f"the round record was written with settings {current['settings_sha256']}, but "
+                                 f"these settings are {used['sha256']}: use the same --user, --project and project")
             result = gate(current, settings)
             result.update(move_on(current, previous, settings))
+            result["series"] = series
+            result["settings"] = used
             ok = result["move_on"]
         elif cmd == "config":
-            opts, rest = parse_opts(args, {"--user", "--project", "--project-name", "--cwd"})
+            opts, rest = parse_opts(args, {"--user", "--project", "--project-name", "--cwd"}, USER_FLAGS)
             if rest:
                 raise InputError(f"unexpected argument {rest[0]!r}")
-            result, ok = config(opts.get("--user"), opts.get("--project"),
+            result, ok = config(user_file(opts), opts.get("--project"),
                                 opts.get("--project-name"), opts.get("--cwd"))
         elif cmd == "doctor":
-            opts, rest = parse_opts(args, {"--user", "--project", "--cwd"})
+            opts, rest = parse_opts(args, {"--user", "--project", "--cwd"}, USER_FLAGS)
             if rest:
                 raise InputError(f"unexpected argument {rest[0]!r}")
-            result, ok = doctor(opts.get("--user"), opts.get("--project"), Path(opts.get("--cwd") or os.getcwd()))
+            result, ok = doctor(opts.get("--user"), opts.get("--project"), Path(opts.get("--cwd") or os.getcwd()),
+                                no_user=bool(opts.get("--no-user")))
         elif cmd == "which":
-            opts, rest = parse_opts(args, {"--user", "--cwd"})
+            opts, rest = parse_opts(args, {"--user", "--cwd"}, USER_FLAGS)
             if rest:
                 raise InputError(f"unexpected argument {rest[0]!r}")
-            projects = load_yaml(opts["--user"]).get("projects", {}) if opts.get("--user") else {}
+            projects = {}
+            user = user_file(opts)
+            if user:
+                data = load_yaml(user)
+                errors = user_layer_errors(data)
+                if errors:  # the same check config uses, so the two never disagree
+                    raise InputError("; ".join(errors))
+                projects = data.get("projects", {})
             result = which(projects, Path(opts.get("--cwd") or os.getcwd()))
             ok = bool(result["project"])
         elif cmd == "scan":
@@ -752,12 +1011,14 @@ def main(argv: list[str]) -> int:
             hits = scan(args)
             result, ok = {"clean": not hits, "hits": hits}, not hits
         elif cmd == "export":
-            opts, rest = parse_opts(args, {"--to", "--approved-by", "--user", "--project", "--project-name", "--cwd"})
+            opts, rest = parse_opts(args, {"--to", "--approved-by", "--user", "--project", "--project-name", "--cwd"},
+                                    PROJECT_FLAGS)
             if not rest or "--to" not in opts:
-                raise InputError("export --to external|memory [--approved-by NAME] <files>")
-            settings = effective_settings(opts.get("--user"), opts.get("--project"),
-                                          opts.get("--project-name"), opts.get("--cwd"))
+                raise InputError("export --to external|memory (--project F | --no-project) [--approved-by NAME] <files>")
+            user, project = user_file(opts), project_file(opts, "export")
+            settings, used = effective_settings(user, project, opts.get("--project-name"), opts.get("--cwd"))
             result, ok = export_check(opts["--to"], rest, opts.get("--approved-by"), settings)
+            result["settings"] = used
         elif cmd == "sha256" and len(args) == 1:
             result, ok = {"sha256": hashlib.sha256(Path(args[0]).read_bytes()).hexdigest()}, True
         else:

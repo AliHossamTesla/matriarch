@@ -31,7 +31,7 @@ python3 ROOT/core/tools/matriarch.py doctor
 (add `--user <file>` or `--project <file>` if the settings live elsewhere). It
 checks Python, PyYAML, git, the GitHub CLI, the Claude Code version, the
 settings and their invariants, which `projects:` entry applies here, `files`
-memory folders and the repository state. Status `info` means "not checked
+memory folders (and rows in them that cannot be read) and the repository state. Status `info` means "not checked
 here": Notion memory is checked in §2. Keep its results for the report.
 
 In a chat app without code execution, skip to §2 and check the settings block
@@ -54,7 +54,11 @@ Run each, stop the section at the first `fail` that makes the rest impossible:
    properties, wrong types and missing select options (for example the Work log
    Status option `Archived`, the Tasks properties `Mode` and `Progress`). Missing ones are `warn`
    for adopted hubs and `fail` for hubs made by `setup`; the Tasks property
-   `Port` (new in 0.4.0) is `warn` for every hub.
+   `Port` (new in 0.4.0) is `warn` for every hub. Missing Standups or Effort
+   databases, Work log `Started`/`Ended`, Tasks `Hours` or Effort `Sessions`
+   (new in 0.7.0) are `warn` with the fix `setup` → "add missing databases". A
+   missing rollup on a hub whose Environment says `Rollups: computed by the
+   skill` is `info: rollup missing: computed by the skill`, not a failure.
 6. **Queries:** run one filter query on the Work log that returns at most one
    row. It must work (`fail` if not). Then, for the Notion backend only, try one
    small SQL query that names two of the databases (read-only, at most one
@@ -68,7 +72,9 @@ Run each, stop the section at the first `fail` that makes the rest impossible:
 8. **Personal memory** (unless `none`): opens by `memory.personal.url` (Notion)
    or path (`files`); has the `Personal` database. Never search for it by
    title.
-9. **Weekly tidy:** the hub's Environment has a `Tidy schedule:` line, or
+9. **Your name:** `user.name` is set (`warn` if empty: sessions ask for it, and
+   `standup` cannot find your rows without it).
+10. **Weekly tidy:** the hub's Environment has a `Tidy schedule:` line, or
    `schedule.tidy.when` is `off`.
 
 ## 3. Report
